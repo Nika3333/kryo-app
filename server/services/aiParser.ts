@@ -1,0 +1,367 @@
+import type { DbAdapter } from '../db/client.js';
+
+export interface ParsedMealItem {
+  name: string;
+  art: string;
+  grams: number;
+  kcal: number;
+  p: number;
+  c: number;
+  f: number;
+}
+
+export interface VisionDetectedItem {
+  id: string;
+  name: string;
+  art: string;
+  confidence: number;
+  grams: number;
+  kcalPer100: number;
+  pPer100: number;
+  cPer100: number;
+  fPer100: number;
+  selected: boolean;
+}
+
+interface NutritionPreset {
+  keywords: string[];
+  name: string;
+  art: string;
+  defaultGrams: number;
+  kcalPer100: number;
+  pPer100: number;
+  cPer100: number;
+  fPer100: number;
+}
+
+const NUTRITION_PRESETS: NutritionPreset[] = [
+  {
+    keywords: ['chicken', 'breast', 'poultry'],
+    name: 'Chicken Breast, Grilled',
+    art: 'ph-drumstick',
+    defaultGrams: 150,
+    kcalPer100: 165,
+    pPer100: 31,
+    cPer100: 0,
+    fPer100: 3.6
+  },
+  {
+    keywords: ['jasmine', 'rice', 'basmati', 'white rice'],
+    name: 'Jasmine Rice, Cooked',
+    art: 'ph-bowl-food',
+    defaultGrams: 150,
+    kcalPer100: 130,
+    pPer100: 2.7,
+    cPer100: 28,
+    fPer100: 0.3
+  },
+  {
+    keywords: ['salmon', 'fish', 'tuna'],
+    name: 'Grilled Atlantic Salmon',
+    art: 'ph-fish',
+    defaultGrams: 185,
+    kcalPer100: 208,
+    pPer100: 22.1,
+    cPer100: 0,
+    fPer100: 12.4
+  },
+  {
+    keywords: ['avocado', 'guac'],
+    name: 'Hass Avocado Halves',
+    art: 'ph-avocado',
+    defaultGrams: 80,
+    kcalPer100: 160,
+    pPer100: 2,
+    cPer100: 8.5,
+    fPer100: 14.7
+  },
+  {
+    keywords: ['egg', 'eggs', 'omelette'],
+    name: 'Whole Eggs, Cooked',
+    art: 'ph-egg-crack',
+    defaultGrams: 120,
+    kcalPer100: 155,
+    pPer100: 13,
+    cPer100: 1.1,
+    fPer100: 11
+  },
+  {
+    keywords: ['oats', 'oatmeal', 'porridge'],
+    name: 'Rolled Oats, Cooked',
+    art: 'ph-grains',
+    defaultGrams: 200,
+    kcalPer100: 117,
+    pPer100: 4.5,
+    cPer100: 20,
+    fPer100: 2.2
+  },
+  {
+    keywords: ['banana'],
+    name: 'Sliced Banana',
+    art: 'ph-grains',
+    defaultGrams: 110,
+    kcalPer100: 89,
+    pPer100: 1.1,
+    cPer100: 22.8,
+    fPer100: 0.3
+  },
+  {
+    keywords: ['yogurt', 'skyr', 'greek'],
+    name: 'Greek Yogurt 0%',
+    art: 'ph-ice-cream',
+    defaultGrams: 200,
+    kcalPer100: 59,
+    pPer100: 10,
+    cPer100: 3.6,
+    fPer100: 0.4
+  },
+  {
+    keywords: ['whey', 'protein', 'shake', 'shaker'],
+    name: 'Whey Isolate Shake',
+    art: 'ph-brandy',
+    defaultGrams: 34,
+    kcalPer100: 382,
+    pPer100: 79,
+    cPer100: 5.9,
+    fPer100: 4.4
+  },
+  {
+    keywords: ['broccoli', 'greens', 'veggies', 'salad'],
+    name: 'Steamed Broccoli & Greens',
+    art: 'ph-carrot',
+    defaultGrams: 150,
+    kcalPer100: 35,
+    pPer100: 2.8,
+    cPer100: 7,
+    fPer100: 0.4
+  },
+  {
+    keywords: ['bread', 'sourdough', 'toast'],
+    name: 'Artisan Sourdough Slice',
+    art: 'ph-bread',
+    defaultGrams: 65,
+    kcalPer100: 249,
+    pPer100: 8.9,
+    cPer100: 47.7,
+    fPer100: 1.2
+  },
+  {
+    keywords: ['coffee', 'latte', 'espresso'],
+    name: 'Iced Cold Brew & Oat Milk',
+    art: 'ph-coffee',
+    defaultGrams: 350,
+    kcalPer100: 19,
+    pPer100: 0.4,
+    cPer100: 2.6,
+    fPer100: 0.6
+  },
+  {
+    keywords: ['steak', 'beef', 'sirloin'],
+    name: 'Lean Sirloin Steak',
+    art: 'ph-drumstick',
+    defaultGrams: 180,
+    kcalPer100: 201,
+    pPer100: 27,
+    cPer100: 0,
+    fPer100: 9.8
+  }
+];
+
+interface DbFoodRow {
+  name: string;
+  art: string;
+  serving_grams: number;
+  kcal: number;
+  protein: number;
+  carbs: number;
+  fat: number;
+}
+
+function unitToGrams(qty: number, unit: string | undefined, defaultServingGrams: number): number {
+  const u = (unit || '').toLowerCase();
+  if (u === 'g' || u === 'gram' || u === 'grams' || u === 'ml') return Math.round(qty);
+  if (u === 'kg') return Math.round(qty * 1000);
+  if (u === 'oz') return Math.round(qty * 28.35);
+  if (u === 'cup' || u === 'cups') return Math.round(qty * 180);
+  if (u === 'scoop' || u === 'scoops') return Math.round(qty * 34);
+  if (u === 'slice' || u === 'slices') return Math.round(qty * 55);
+  if (u === 'egg' || u === 'eggs') return Math.round(qty * 55);
+  return Math.round(qty * defaultServingGrams);
+}
+
+export async function parseNaturalMealDescription(
+  prompt: string,
+  db: DbAdapter
+): Promise<ParsedMealItem[]> {
+  const cleanPrompt = prompt.trim();
+  if (!cleanPrompt) return [];
+
+  const dbFoods = await db.query<DbFoodRow>(
+    'SELECT name, art, serving_grams, kcal, protein, carbs, fat FROM foods'
+  );
+
+  const segments = cleanPrompt
+    .split(/(?:,|\band\b|\+|&|\n)+/i)
+    .map(s => s.trim())
+    .filter(Boolean);
+
+  const results: ParsedMealItem[] = [];
+
+  for (const segment of segments) {
+    const qtyMatch = segment.match(
+      /^(\d+(?:\.\d+)?)\s*(grams?|g|kg|ml|oz|cups?|scoops?|slices?)?\b\s*(?:of\s+)?(.*)$/i
+    );
+
+    const qty = qtyMatch ? parseFloat(qtyMatch[1]) : 1;
+    const unit = qtyMatch?.[2];
+    const foodPhrase = (qtyMatch ? qtyMatch[3] : segment).toLowerCase().trim();
+
+    if (!foodPhrase) continue;
+
+    // 1. Try matching curated preset keywords first for accurate culinary parsing
+    const preset = NUTRITION_PRESETS.find(p =>
+      p.keywords.some(kw => foodPhrase.includes(kw))
+    );
+
+    if (preset) {
+      const isEggWord = /\beggs?\b/i.test(foodPhrase) && !unit;
+      const grams = isEggWord
+        ? Math.round(qty * 55)
+        : unit
+          ? unitToGrams(qty, unit, preset.defaultGrams)
+          : qty > 15
+            ? Math.round(qty)
+            : Math.round(qty * preset.defaultGrams);
+
+      const factor = grams / 100;
+      results.push({
+        name: preset.name,
+        art: preset.art,
+        grams,
+        kcal: Math.round(preset.kcalPer100 * factor),
+        p: Math.round(preset.pPer100 * factor * 10) / 10,
+        c: Math.round(preset.cPer100 * factor * 10) / 10,
+        f: Math.round(preset.fPer100 * factor * 10) / 10
+      });
+      continue;
+    }
+
+    // 2. Try matching foods table in DB by word overlap
+    const words = foodPhrase.split(/\s+/).filter(w => w.length > 2);
+    let bestFood: DbFoodRow | null = null;
+    let bestScore = 0;
+
+    for (const row of dbFoods) {
+      const lowerName = row.name.toLowerCase();
+      let score = 0;
+      for (const w of words) {
+        if (lowerName.includes(w)) score += 1;
+      }
+      if (score > bestScore) {
+        bestScore = score;
+        bestFood = row;
+      }
+    }
+
+    if (bestFood && bestScore > 0) {
+      const grams = unit
+        ? unitToGrams(qty, unit, bestFood.serving_grams || 100)
+        : qty > 15
+          ? Math.round(qty)
+          : Math.round(qty * (bestFood.serving_grams || 100));
+      const ratio = grams / (bestFood.serving_grams || 100);
+      results.push({
+        name: bestFood.name,
+        art: bestFood.art,
+        grams,
+        kcal: Math.round(bestFood.kcal * ratio),
+        p: Math.round(bestFood.protein * ratio * 10) / 10,
+        c: Math.round(bestFood.carbs * ratio * 10) / 10,
+        f: Math.round(bestFood.fat * ratio * 10) / 10
+      });
+      continue;
+    }
+
+    // 3. Fallback generic whole food estimate
+    const grams = unit ? unitToGrams(qty, unit, 150) : qty > 15 ? Math.round(qty) : Math.round(qty * 150);
+    const titleName = foodPhrase.replace(/\b\w/g, ch => ch.toUpperCase());
+    results.push({
+      name: titleName,
+      art: 'ph-bowl-food',
+      grams,
+      kcal: Math.round(grams * 1.45),
+      p: Math.round(grams * 0.12),
+      c: Math.round(grams * 0.14),
+      f: Math.round(grams * 0.04)
+    });
+  }
+
+  return results;
+}
+
+export async function analyzeMealVision(input: {
+  imageBase64?: string;
+  filename?: string;
+  preset?: string;
+}): Promise<{ model: string; items: VisionDetectedItem[] }> {
+  const hint = `${input.preset || ''} ${input.filename || ''}`.toLowerCase();
+
+  if (hint.includes('chicken') || hint.includes('power') || hint.includes('bowl')) {
+    return {
+      model: 'KRYO Vision Depth v2.4',
+      items: [
+        { id: 'ai1', name: 'Chicken Breast, Grilled', art: 'ph-drumstick', confidence: 97, grams: 180, kcalPer100: 165, pPer100: 31.0, cPer100: 0.0, fPer100: 3.6, selected: true },
+        { id: 'ai2', name: 'Steamed Jasmine Rice', art: 'ph-bowl-food', confidence: 95, grams: 160, kcalPer100: 130, pPer100: 2.7, cPer100: 28.2, fPer100: 0.3, selected: true },
+        { id: 'ai3', name: 'Steamed Broccoli & Greens', art: 'ph-carrot', confidence: 93, grams: 120, kcalPer100: 35, pPer100: 2.8, cPer100: 7.0, fPer100: 0.4, selected: true }
+      ]
+    };
+  }
+
+  if (hint.includes('breakfast') || hint.includes('egg') || hint.includes('toast')) {
+    return {
+      model: 'KRYO Vision Depth v2.4',
+      items: [
+        { id: 'ai1', name: 'Sunny-Side Eggs', art: 'ph-egg-crack', confidence: 98, grams: 120, kcalPer100: 155, pPer100: 13.0, cPer100: 1.1, fPer100: 11.0, selected: true },
+        { id: 'ai2', name: 'Hass Avocado Halves', art: 'ph-avocado', confidence: 96, grams: 75, kcalPer100: 160, pPer100: 2.0, cPer100: 8.5, fPer100: 14.7, selected: true },
+        { id: 'ai3', name: 'Artisan Sourdough Slice', art: 'ph-bread', confidence: 94, grams: 65, kcalPer100: 249, pPer100: 8.9, cPer100: 47.7, fPer100: 1.2, selected: true }
+      ]
+    };
+  }
+
+  // Default signature KRYO plate from spec
+  return {
+    model: 'KRYO Vision Depth v2.4',
+    items: [
+      { id: 'ai1', name: 'Grilled Atlantic Salmon', art: 'ph-fish', confidence: 98, grams: 185, kcalPer100: 208, pPer100: 22.1, cPer100: 0.0, fPer100: 12.4, selected: true },
+      { id: 'ai2', name: 'Hass Avocado Halves', art: 'ph-avocado', confidence: 96, grams: 80, kcalPer100: 160, pPer100: 2.0, cPer100: 8.5, fPer100: 14.7, selected: true },
+      { id: 'ai3', name: 'Steamed Jasmine Rice', art: 'ph-bowl-food', confidence: 94, grams: 150, kcalPer100: 130, pPer100: 2.7, cPer100: 28.2, fPer100: 0.3, selected: true }
+    ]
+  };
+}
+
+export async function generateCoachReply(
+  userText: string,
+  remaining: { kcal: number; protein: number; carbs: number; fat: number },
+  db: DbAdapter
+): Promise<string> {
+  const lower = userText.toLowerCase();
+  const foods = await db.query<{ name: string; kcal: number; protein: number; carbs: number; fiber: number; serving: string }>(
+    'SELECT name, kcal, protein, carbs, fiber, serving FROM foods WHERE verified = 1 ORDER BY protein DESC LIMIT 8'
+  );
+
+  if (lower.includes('fiber')) {
+    return `To boost daily fiber while staying within your ${remaining.kcal} kcal budget, add 100g Hass Avocado (6.7g fiber, 160 kcal) or 150g Steamed Broccoli & Greens (4.9g fiber, 52 kcal) from the Verified DB.`;
+  }
+
+  if (lower.includes('workout') || lower.includes('carb') || lower.includes('pre-workout')) {
+    return `With ${remaining.carbs}g carbs remaining today, Rolled Oats & Sliced Banana (380 kcal, 64g Carbs, 14g Protein) or 150g Steamed Jasmine Rice (195 kcal, 42.3g Carbs) gives clean glycogen support 60–90 minutes before training.`;
+  }
+
+  if (lower.includes('dinner') || lower.includes('protein') || lower.includes('meal') || lower.includes('eat')) {
+    const top1 = foods[0];
+    const top2 = foods[1];
+    return `You have ${remaining.kcal} kcal and ${remaining.protein}g protein left today. Top Verified DB picks: ${top1?.serving || '150g'} ${top1?.name || 'Chicken Breast, Skinless, Grilled'} (${top1?.kcal || 248} kcal, ${top1?.protein || 46.5}g Protein) or ${top2?.serving || '150g'} ${top2?.name || 'Atlantic Salmon Fillet, Baked'} (${top2?.kcal || 309} kcal, ${top2?.protein || 33.1}g Protein).`;
+  }
+
+  return `Live telemetry check: you have ${remaining.kcal} kcal, ${remaining.protein}g Protein, ${remaining.carbs}g Carbs, and ${remaining.fat}g Fat remaining today. Ask me for high-protein dinner picks, pre-workout carbs, or fiber-dense foods from the Verified DB.`;
+}

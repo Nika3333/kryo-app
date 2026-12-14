@@ -1,0 +1,146 @@
+import type {
+  BarcodeProduct,
+  CoachMessage,
+  DailyLogsResponse,
+  ExpenditureAnalytics,
+  FoodItem,
+  ParsedNaturalItem,
+  UserProfile,
+  VisionDetectedItem
+} from '../types';
+
+async function request<T>(url: string, options?: RequestInit): Promise<T> {
+  const res = await fetch(url, {
+    headers: {
+      'Content-Type': 'application/json',
+      ...(options?.headers || {})
+    },
+    ...options
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(data?.error || `Request failed (${res.status})`);
+  }
+  return data as T;
+}
+
+export const kryoApi = {
+  getDailyLogs(date?: string) {
+    const qs = date ? `?date=${encodeURIComponent(date)}` : '';
+    return request<DailyLogsResponse>(`/v1/logs/daily${qs}`);
+  },
+
+  logMeal(payload: {
+    name: string;
+    art: string;
+    source: string;
+    mealType?: string;
+    grams: number;
+    kcal: number;
+    p: number;
+    c: number;
+    f: number;
+    time?: string;
+    logDate?: string;
+  }) {
+    return request<DailyLogsResponse>('/v1/logs/daily', {
+      method: 'POST',
+      body: JSON.stringify(payload)
+    });
+  },
+
+  deleteMeal(id: string, date?: string) {
+    const qs = date ? `?date=${encodeURIComponent(date)}` : '';
+    return request<DailyLogsResponse>(`/v1/logs/daily/${encodeURIComponent(id)}${qs}`, {
+      method: 'DELETE'
+    });
+  },
+
+  analyzeMealVision(payload: { imageBase64?: string; filename?: string; preset?: string }) {
+    return request<{ model: string; items: VisionDetectedItem[] }>('/v1/vision/analyze-meal', {
+      method: 'POST',
+      body: JSON.stringify(payload)
+    });
+  },
+
+  getBarcodeProduct(upc: string) {
+    return request<BarcodeProduct>(`/v1/foods/barcode/${encodeURIComponent(upc)}`);
+  },
+
+  searchFoods(q: string, tab: string) {
+    const params = new URLSearchParams({ q, tab });
+    return request<{ query: string; tab: string; totalVerifiedLabel: string; items: FoodItem[] }>(
+      `/v1/foods/search?${params.toString()}`
+    );
+  },
+
+  saveCustomMeal(payload: { name: string; art?: string; items: ParsedNaturalItem[] }) {
+    return request<{ id: string; name: string; totalGrams: number; totalKcal: number }>(
+      '/v1/foods/custom-meals',
+      {
+        method: 'POST',
+        body: JSON.stringify(payload)
+      }
+    );
+  },
+
+  parseNaturalLog(prompt: string) {
+    return request<{
+      prompt: string;
+      engine: string;
+      items: ParsedNaturalItem[];
+      totals: { grams: number; kcal: number; p: number; c: number; f: number };
+    }>('/v1/ai/parse-natural-log', {
+      method: 'POST',
+      body: JSON.stringify({ prompt })
+    });
+  },
+
+  getCoachChat() {
+    return request<{ messages: CoachMessage[] }>('/v1/ai/coach-chat');
+  },
+
+  sendCoachMessage(message: string, date?: string) {
+    return request<{ reply: string; messages: CoachMessage[] }>('/v1/ai/coach-chat', {
+      method: 'POST',
+      body: JSON.stringify({ message, date })
+    });
+  },
+
+  getExpenditureAnalytics(range = '30d', goal?: string) {
+    const params = new URLSearchParams({ range });
+    if (goal) params.set('goal', goal);
+    return request<ExpenditureAnalytics>(`/v1/analytics/expenditure?${params.toString()}`);
+  },
+
+  logWeighIn(scaleWeightKg: number) {
+    return request<{ scaleWeightKg: number; trendWeightKg: number; expenditureKcal: number }>(
+      '/v1/analytics/weigh-in',
+      {
+        method: 'POST',
+        body: JSON.stringify({ scaleWeightKg })
+      }
+    );
+  },
+
+  applyCheckIn(goal?: string) {
+    return request<{ applied: boolean; deltaKcal: number; profile: UserProfile }>(
+      '/v1/analytics/apply-checkin',
+      {
+        method: 'POST',
+        body: JSON.stringify({ goal })
+      }
+    );
+  },
+
+  getUserProfile() {
+    return request<UserProfile>('/v1/users/profile');
+  },
+
+  updateUserProfile(profile: Partial<UserProfile>) {
+    return request<UserProfile>('/v1/users/profile', {
+      method: 'PUT',
+      body: JSON.stringify(profile)
+    });
+  }
+};
