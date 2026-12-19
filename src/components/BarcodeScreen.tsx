@@ -1,5 +1,17 @@
-import { Camera, CameraOff, Check, ChevronLeft, ScanBarcode } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import {
+  Camera,
+  Check,
+  Keyboard,
+  RotateCcw,
+  ScanBarcode,
+  Search,
+  Sparkles,
+  UtensilsCrossed,
+  X,
+  Zap,
+  ZapOff
+} from 'lucide-react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { kryoApi } from '../api/client';
 import type { BarcodeProduct, ScreenId } from '../types';
 import { FoodBadge } from './FoodBadge';
@@ -9,27 +21,35 @@ interface BarcodeScreenProps {
   onLogBarcode: (product: BarcodeProduct, multiplier: number) => Promise<void>;
 }
 
-const SAMPLE_UPCS = [
-  { upc: '085004192841', label: 'Nordic Skyr' },
-  { upc: '012000161155', label: 'KRYO Whey' },
-  { upc: '041303001233', label: 'Protein Oats' },
-  { upc: '038000138416', label: 'Matcha Bar' }
-];
-
 const MULTIPLIERS = [0.5, 1, 1.5, 2];
+const NUTRI_GRADES = ['A', 'B', 'C', 'D', 'E'] as const;
+const GRADE_COLORS: Record<string, string> = {
+  A: 'bg-emerald-600 text-white',
+  B: 'bg-lime-500 text-white',
+  C: 'bg-amber-400 text-slate-900',
+  D: 'bg-orange-500 text-white',
+  E: 'bg-rose-600 text-white'
+};
 
 export function BarcodeScreen({ onNavigate, onLogBarcode }: BarcodeScreenProps) {
-  const [upcInput, setUpcInput] = useState('085004192841');
+  const [upcInput, setUpcInput] = useState('');
+  const [showManual, setShowManual] = useState(false);
   const [product, setProduct] = useState<BarcodeProduct | null>(null);
   const [multiplier, setMultiplier] = useState(1);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [cameraActive, setCameraActive] = useState(false);
+  const [cameraReady, setCameraReady] = useState(false);
+  const [torchOn, setTorchOn] = useState(false);
+  const [hasTorch, setHasTorch] = useState(false);
+  const [detectorSupported, setDetectorSupported] = useState(true);
+  const [logging, setLogging] = useState(false);
+
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const scanTimerRef = useRef<number | null>(null);
 
-  const stopCamera = () => {
+  const stopCamera = useCallback(() => {
     if (scanTimerRef.current) {
       window.clearInterval(scanTimerRef.current);
       scanTimerRef.current = null;
@@ -39,32 +59,56 @@ export function BarcodeScreen({ onNavigate, onLogBarcode }: BarcodeScreenProps) 
       streamRef.current = null;
     }
     setCameraActive(false);
-  };
-
-  useEffect(() => {
-    return () => stopCamera();
+    setCameraReady(false);
+    setTorchOn(false);
+    setHasTorch(false);
   }, []);
 
-  async function toggleCamera() {
-    if (cameraActive) {
-      stopCamera();
-      return;
-    }
-    setError(null);
+  const lookupUpc = useCallback(
+    async (code: string) => {
+      const trimmed = code.trim();
+      if (!trimmed) return;
+      setLoading(true);
+      setError(null);
+      try {
+        const res = await kryoApi.getBarcodeProduct(trimmed);
+        stopCamera();
+        setProduct(res);
+        setMultiplier(1);
+        setShowManual(false);
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Product not found for that barcode');
+      } finally {
+        setLoading(false);
+      }
+    },
+    [stopCamera]
+  );
+
+  const startCamera = useCallback(async () => {
     if (!navigator.mediaDevices?.getUserMedia) {
-      setError('Camera not available in this browser. Enter a UPC manually below.');
+      setCameraActive(false);
+      setShowManual(true);
       return;
     }
     try {
       const stream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: { ideal: 'environment' } }
+        video: { facingMode: { ideal: 'environment' } },
+        audio: false
       });
       streamRef.current = stream;
       setCameraActive(true);
+      const track = stream.getVideoTracks()[0];
+      const caps = track?.getCapabilities?.() as { torch?: boolean } | undefined;
+      if (caps?.torch) setHasTorch(true);
+
       requestAnimationFrame(() => {
         if (videoRef.current) {
           videoRef.current.srcObject = stream;
-          videoRef.current.play().catch(() => {});
+          videoRef.current
+            .play()
+            .then(() => setCameraReady(true))
+            .catch(() => setCameraReady(true));
         }
       });
 
@@ -75,48 +119,69 @@ export function BarcodeScreen({ onNavigate, onLogBarcode }: BarcodeScreenProps) 
       }).BarcodeDetector;
 
       if (Detector) {
-        const detector = new Detector({ formats: ['ean_13', 'ean_8', 'upc_a', 'upc_e', 'code_128'] });
+        setDetectorSupported(true);
+        const detector = new Detector({
+          formats: ['ean_13', 'ean_8', 'upc_a', 'upc_e', 'code_128']
+        });
         scanTimerRef.current = window.setInterval(async () => {
           if (!videoRef.current) return;
           try {
             const codes = await detector.detect(videoRef.current);
             const raw = codes[0]?.rawValue;
             if (raw) {
-              stopCamera();
               setUpcInput(raw);
               lookupUpc(raw);
             }
           } catch {
             // Keep scanning
           }
-        }, 450);
+        }, 420);
       } else {
-        setError('Live barcode detection is unavailable here—enter the UPC below.');
+        setDetectorSupported(false);
       }
     } catch {
-      setError('Camera permission denied. Enter the UPC manually below.');
+      setCameraActive(false);
+      setCameraReady(false);
+      setShowManual(true);
     }
-  }
-
-  async function lookupUpc(code: string) {
-    const trimmed = code.trim();
-    if (!trimmed) return;
-    setLoading(true);
-    setError(null);
-    try {
-      const res = await kryoApi.getBarcodeProduct(trimmed);
-      setProduct(res);
-      setMultiplier(1);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Barcode lookup failed');
-    } finally {
-      setLoading(false);
-    }
-  }
+  }, [lookupUpc]);
 
   useEffect(() => {
-    lookupUpc('085004192841');
-  }, []);
+    startCamera();
+    return () => stopCamera();
+  }, [startCamera, stopCamera]);
+
+  async function toggleTorch() {
+    const track = streamRef.current?.getVideoTracks()[0];
+    if (!track || !hasTorch) return;
+    try {
+      const next = !torchOn;
+      await track.applyConstraints({
+        advanced: [{ torch: next } as MediaTrackConstraintSet]
+      });
+      setTorchOn(next);
+    } catch {
+      // ignore
+    }
+  }
+
+  const handleScanAgain = () => {
+    setProduct(null);
+    setUpcInput('');
+    setError(null);
+    setMultiplier(1);
+    startCamera();
+  };
+
+  async function handleLog() {
+    if (!product || logging) return;
+    setLogging(true);
+    try {
+      await onLogBarcode(product, multiplier);
+    } finally {
+      setLogging(false);
+    }
+  }
 
   const totalMacroGrams = product ? Math.max(1, product.p + product.c + product.f) : 1;
   const pPct = product ? Math.round((product.p / totalMacroGrams) * 100) : 0;
@@ -124,191 +189,321 @@ export function BarcodeScreen({ onNavigate, onLogBarcode }: BarcodeScreenProps) 
   const fPct = product ? Math.max(0, 100 - pPct - cPct) : 0;
 
   return (
-    <div className="flex flex-col min-h-full bg-frost">
-      {/* Scanner Header */}
-      <div className="relative h-56 bg-gradient-to-br from-[#1E3A8A] via-[#2563EB] to-[#0EA5E9] overflow-hidden shrink-0 flex flex-col items-center justify-center px-4 rounded-b-[32px] shadow-md">
-        <div className="absolute top-3 left-4 right-4 flex items-center justify-between z-10">
-          <button
-            onClick={() => onNavigate('add-meal')}
-            className="w-9 h-9 rounded-full bg-white/20 text-white flex items-center justify-center backdrop-blur-md active:scale-95 transition"
-          >
-            <ChevronLeft className="w-4 h-4 stroke-[2.4]" />
-          </button>
-          <div className="px-3 py-1 rounded-full bg-white/20 backdrop-blur-md text-white text-[11px] font-bold flex items-center gap-1.5">
-            <ScanBarcode className="w-3.5 h-3.5" />
-            <span>{loading ? 'Scanning...' : 'Barcode Scanner'}</span>
+    <div className="relative h-full min-h-[100dvh] md:min-h-[820px] bg-[#0B0F17] text-white flex flex-col overflow-hidden select-none">
+      {/* Viewfinder Area */}
+      <div className="relative flex-1 overflow-hidden">
+        {cameraActive && !product ? (
+          <video
+            ref={videoRef}
+            muted
+            playsInline
+            className="absolute inset-0 w-full h-full object-cover"
+          />
+        ) : (
+          <div className="absolute inset-0 bg-gradient-to-b from-[#111827] via-[#0B0F17] to-[#06090F] flex flex-col items-center justify-center px-8 text-center">
+            {!product && (
+              <>
+                <div className="w-16 h-16 rounded-3xl bg-white/10 border border-white/15 flex items-center justify-center mb-4">
+                  <ScanBarcode className="w-7 h-7 text-white/75 stroke-[1.8]" />
+                </div>
+                <p className="text-sm font-bold text-white/90">Scan a product barcode</p>
+                <p className="text-xs text-white/50 mt-1 max-w-[240px] leading-relaxed">
+                  Align the barcode inside the frame or enter the UPC number manually below.
+                </p>
+              </>
+            )}
           </div>
+        )}
+
+        <div
+          className="absolute inset-0 pointer-events-none"
+          style={{
+            background:
+              'linear-gradient(to bottom, rgba(0,0,0,0.58) 0%, transparent 28%, transparent 62%, rgba(0,0,0,0.78) 100%)'
+          }}
+        />
+
+        {/* Top Floating Controls */}
+        <div className="absolute top-4 left-4 right-4 flex items-center justify-between z-20">
           <button
-            onClick={toggleCamera}
-            title={cameraActive ? 'Stop camera' : 'Scan with camera'}
-            className={`w-9 h-9 rounded-full flex items-center justify-center transition active:scale-95 ${
-              cameraActive ? 'bg-obsidian text-white' : 'bg-white text-cobalt'
-            }`}
+            onClick={() => {
+              stopCamera();
+              onNavigate('add-meal');
+            }}
+            aria-label="Close barcode scanner"
+            className="w-10 h-10 rounded-full bg-black/40 backdrop-blur-md border border-white/15 flex items-center justify-center text-white active:scale-95 transition"
           >
-            {cameraActive ? <CameraOff className="w-4 h-4" /> : <Camera className="w-4 h-4" />}
+            <X className="w-4.5 h-4.5 stroke-[2.4]" />
           </button>
-        </div>
 
-        <div className="relative w-56 h-32 rounded-3xl border-2 border-white/70 bg-white/15 backdrop-blur-sm flex flex-col items-center justify-center mt-5 overflow-hidden">
-          {cameraActive ? (
-            <video ref={videoRef} muted playsInline className="w-full h-full object-cover" />
-          ) : (
-            <>
-              <i className={`ph-duotone ${product?.art || 'ph-package'} text-4xl text-white mb-1`} />
-              <span className="text-xs tracking-wider text-white font-bold tabular-nums">
-                {product?.upc || upcInput}
-              </span>
-            </>
-          )}
-          <div className="laser-line absolute left-3 right-3 h-0.5 bg-white shadow-[0_0_12px_#FFFFFF]" />
-        </div>
+          <div className="px-3.5 py-1.5 rounded-full bg-black/40 backdrop-blur-md border border-white/15 text-[11.5px] font-bold tracking-wide text-white/95">
+            {loading ? 'Looking up...' : product ? 'Product Details' : 'Barcode Scan'}
+          </div>
 
-        <div className="flex gap-1.5 mt-3 overflow-x-auto max-w-full pb-1">
-          {SAMPLE_UPCS.map(s => (
+          {product ? (
             <button
-              key={s.upc}
-              onClick={() => {
-                setUpcInput(s.upc);
-                lookupUpc(s.upc);
-              }}
-              className={`px-2.5 py-1 rounded-full text-[10px] font-bold whitespace-nowrap transition ${
-                product?.upc === s.upc
-                  ? 'bg-white text-cobalt shadow-xs'
-                  : 'bg-white/20 text-white hover:bg-white/30'
+              onClick={handleScanAgain}
+              aria-label="Scan another barcode"
+              className="w-10 h-10 rounded-full bg-black/40 backdrop-blur-md border border-white/15 flex items-center justify-center text-white active:scale-95 transition"
+            >
+              <RotateCcw className="w-4 h-4 stroke-[2.2]" />
+            </button>
+          ) : (
+            <button
+              onClick={toggleTorch}
+              disabled={!hasTorch}
+              aria-label="Toggle flash"
+              className={`w-10 h-10 rounded-full backdrop-blur-md border flex items-center justify-center transition active:scale-95 ${
+                torchOn
+                  ? 'bg-amber-400 border-amber-300 text-black'
+                  : 'bg-black/40 border-white/15 text-white disabled:opacity-40'
               }`}
             >
-              {s.label}
+              {torchOn ? <Zap className="w-4 h-4" /> : <ZapOff className="w-4 h-4" />}
             </button>
-          ))}
-        </div>
-      </div>
-
-      {/* Product Details */}
-      <div className="flex-1 p-4 space-y-3 ios-fade-up">
-        <div className="flex gap-2">
-          <input
-            type="text"
-            value={upcInput}
-            onChange={e => setUpcInput(e.target.value)}
-            onKeyDown={e => e.key === 'Enter' && lookupUpc(upcInput)}
-            placeholder="Enter UPC barcode..."
-            className="flex-1 px-4 py-2.5 rounded-full bg-white shadow-xs text-xs font-semibold text-obsidian tabular-nums focus:outline-none focus:ring-2 focus:ring-cobalt/25"
-          />
-          <button
-            onClick={() => lookupUpc(upcInput)}
-            className="px-5 py-2.5 rounded-full bg-obsidian text-white text-xs font-bold active:scale-95 transition"
-          >
-            Lookup
-          </button>
+          )}
         </div>
 
-        {error && (
-          <div className="segment-card p-3 bg-amber-50 text-xs font-semibold text-amber-800">
-            {error}
+        {/* Barcode Frame */}
+        {!product && (
+          <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none pb-24">
+            <div className="relative w-72 h-40">
+              <div className="absolute top-0 left-0 w-9 h-9 border-t-[3px] border-l-[3px] border-lime-400 rounded-tl-2xl" />
+              <div className="absolute top-0 right-0 w-9 h-9 border-t-[3px] border-r-[3px] border-lime-400 rounded-tr-2xl" />
+              <div className="absolute bottom-0 left-0 w-9 h-9 border-b-[3px] border-l-[3px] border-lime-400 rounded-bl-2xl" />
+              <div className="absolute bottom-0 right-0 w-9 h-9 border-b-[3px] border-r-[3px] border-lime-400 rounded-br-2xl" />
+
+              {(cameraReady || loading) && (
+                <div className="scanner-sweep absolute left-4 right-4 h-[2px] bg-gradient-to-r from-transparent via-lime-400 to-transparent shadow-[0_0_16px_#84CC16]" />
+              )}
+            </div>
+            <p className="mt-4 text-[12px] font-semibold text-white/80 drop-shadow">
+              {!detectorSupported && cameraActive
+                ? 'Tap Enter UPC below if auto-scan is unavailable'
+                : 'Align the barcode inside the frame'}
+            </p>
           </div>
         )}
+      </div>
 
-        {product && (
-          <>
-            <div className="segment-card p-4 space-y-4">
-              <div className="flex items-start justify-between gap-3">
-                <div className="flex items-center gap-3">
-                  <FoodBadge art={product.art} sizeClass="w-12 h-12" iconSize="text-2xl" />
-                  <div>
-                    <span className="text-[11px] font-semibold text-cobalt">{product.brand}</span>
-                    <h3 className="text-sm font-extrabold text-obsidian leading-snug">
-                      {product.name}
-                    </h3>
-                    <p className="text-xs text-slate-400 mt-0.5">{product.servingSize}</p>
-                  </div>
-                </div>
-                <span className="w-8 h-8 rounded-xl bg-emerald-50 text-emerald-600 font-extrabold text-sm flex items-center justify-center shrink-0">
-                  {product.nutriGrade}
-                </span>
-              </div>
-
-              <div className="space-y-1.5">
-                <div className="flex justify-between text-[11px] text-slate-500 font-medium">
-                  <span>Macro Split</span>
-                  <span className="font-bold text-obsidian tabular-nums">
-                    P {pPct}% · C {cPct}% · F {fPct}%
-                  </span>
-                </div>
-                <div className="h-2.5 rounded-full bg-frost overflow-hidden flex">
-                  <div className="bg-emerald-500 h-full" style={{ width: `${pPct}%` }} />
-                  <div className="bg-yellow-400 h-full" style={{ width: `${cPct}%` }} />
-                  <div className="bg-orange-500 h-full" style={{ width: `${fPct}%` }} />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-4 gap-2 text-center tabular-nums">
-                <div className="p-2.5 rounded-2xl bg-orange-50">
-                  <div className="text-[10px] text-orange-600 font-semibold flex items-center justify-center gap-0.5">
-                    <i className="ph-duotone ph-fire text-xs" />
-                    <span>Calories</span>
-                  </div>
-                  <div className="text-sm font-extrabold text-orange-700 mt-0.5">
-                    {Math.round(product.kcal * multiplier)}
-                  </div>
-                </div>
-                <div className="p-2.5 rounded-2xl bg-emerald-50">
-                  <div className="text-[10px] text-emerald-600 font-semibold">Protein</div>
-                  <div className="text-sm font-extrabold text-emerald-700 mt-0.5">
-                    {(product.p * multiplier).toFixed(1)}g
-                  </div>
-                </div>
-                <div className="p-2.5 rounded-2xl bg-yellow-50">
-                  <div className="text-[10px] text-yellow-600 font-semibold">Carbs</div>
-                  <div className="text-sm font-extrabold text-yellow-700 mt-0.5">
-                    {(product.c * multiplier).toFixed(1)}g
-                  </div>
-                </div>
-                <div className="p-2.5 rounded-2xl bg-orange-50">
-                  <div className="text-[10px] text-orange-600 font-semibold">Fat</div>
-                  <div className="text-sm font-extrabold text-orange-700 mt-0.5">
-                    {(product.f * multiplier).toFixed(1)}g
-                  </div>
-                </div>
-              </div>
-
-              <div className="flex items-center justify-between text-xs text-slate-500 tabular-nums pt-1 border-t border-slate-100">
-                <span>Sugar {Math.round(product.sugar * multiplier)}g</span>
-                <span>Fiber {Math.round(product.fiber * multiplier)}g</span>
-                <span>Sodium {Math.round(product.sodium * multiplier)}mg</span>
-              </div>
+      {/* Bottom Controls (when no product scanned yet) */}
+      {!product && (
+        <div className="relative z-20 px-4 pt-3 pb-[max(1.25rem,env(safe-area-inset-bottom))] bg-gradient-to-t from-black/95 via-black/80 to-transparent space-y-3">
+          {error && (
+            <div className="px-3.5 py-2.5 rounded-2xl bg-amber-500/20 border border-amber-400/35 text-amber-200 text-xs font-semibold text-center">
+              {error}
             </div>
+          )}
 
-            <div className="segment-card p-3 flex items-center justify-between gap-2">
-              <span className="text-xs font-bold text-obsidian pl-1">Servings</span>
-              <div className="flex gap-1.5">
-                {MULTIPLIERS.map(m => (
-                  <button
-                    key={m}
-                    onClick={() => setMultiplier(m)}
-                    className={`px-3 py-1.5 rounded-full text-xs font-bold tabular-nums transition ${
-                      multiplier === m
-                        ? 'bg-cobalt text-white shadow-xs'
-                        : 'bg-frost text-slate-600 hover:text-obsidian'
-                    }`}
-                  >
-                    {m}x
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <button
-              onClick={() => onLogBarcode(product, multiplier)}
-              className="w-full py-3.5 rounded-full bg-cobalt text-white font-bold text-sm flex items-center justify-center gap-2 hover:bg-cobalt-deep active:scale-95 transition shadow-md"
+          {showManual && (
+            <form
+              onSubmit={e => {
+                e.preventDefault();
+                lookupUpc(upcInput);
+              }}
+              className="flex gap-2"
             >
-              <Check className="w-4 h-4 stroke-[2.5]" />
+              <input
+                type="text"
+                inputMode="numeric"
+                autoFocus
+                value={upcInput}
+                onChange={e => setUpcInput(e.target.value)}
+                placeholder="Enter UPC / EAN barcode..."
+                className="flex-1 px-4 py-3 rounded-full bg-white/15 border border-white/20 text-xs font-semibold text-white placeholder-white/50 tabular-nums focus:outline-none focus:border-lime-400"
+              />
+              <button
+                type="submit"
+                disabled={loading || !upcInput.trim()}
+                className="px-5 py-3 rounded-full bg-white text-black text-xs font-extrabold disabled:opacity-50 active:scale-95 transition flex items-center gap-1"
+              >
+                <Search className="w-3.5 h-3.5" />
+                <span>Find</span>
+              </button>
+            </form>
+          )}
+
+          {/* Mode Switcher Pill */}
+          <div className="flex items-center justify-center gap-1.5 bg-white/10 backdrop-blur-xl border border-white/15 rounded-full p-1 max-w-[340px] mx-auto">
+            <button
+              onClick={() => {
+                stopCamera();
+                onNavigate('ai-photo');
+              }}
+              className="flex-1 py-1.5 px-2.5 rounded-full text-white/75 text-[11px] font-semibold flex items-center justify-center gap-1 hover:text-white transition"
+            >
+              <Camera className="w-3.5 h-3.5" />
+              <span>Photo</span>
+            </button>
+            <button
+              onClick={() => {}}
+              className="flex-1 py-1.5 px-2.5 rounded-full bg-white text-black text-[11px] font-bold flex items-center justify-center gap-1"
+            >
+              <ScanBarcode className="w-3.5 h-3.5" />
+              <span>Barcode</span>
+            </button>
+            <button
+              onClick={() => {
+                stopCamera();
+                onNavigate('quick-add');
+              }}
+              className="flex-1 py-1.5 px-2.5 rounded-full text-white/75 text-[11px] font-semibold flex items-center justify-center gap-1 hover:text-white transition"
+            >
+              <Sparkles className="w-3.5 h-3.5" />
+              <span>AI</span>
+            </button>
+            <button
+              onClick={() => {
+                stopCamera();
+                onNavigate('custom-meal');
+              }}
+              className="flex-1 py-1.5 px-2.5 rounded-full text-white/75 text-[11px] font-semibold flex items-center justify-center gap-1 hover:text-white transition"
+            >
+              <UtensilsCrossed className="w-3.5 h-3.5" />
+              <span>Custom</span>
+            </button>
+          </div>
+
+          <button
+            onClick={() => setShowManual(v => !v)}
+            className="w-full max-w-[260px] mx-auto py-2.5 rounded-full bg-white/15 border border-white/20 text-white text-xs font-bold flex items-center justify-center gap-2 active:scale-95 transition"
+          >
+            <Keyboard className="w-4 h-4" />
+            <span>{showManual ? 'Hide Manual Entry' : 'Enter Barcode Manually'}</span>
+          </button>
+        </div>
+      )}
+
+      {/* Scanned Product Details Sheet */}
+      {product && (
+        <div className="sheet-slide-up relative z-20 bg-white text-obsidian rounded-t-[32px] px-4 pt-3 pb-[max(1.25rem,env(safe-area-inset-bottom))] max-h-[75%] overflow-y-auto phone-scroll shadow-2xl space-y-4 -mt-12">
+          <div className="w-10 h-1 rounded-full bg-slate-200 mx-auto" />
+
+          <div className="flex items-start justify-between gap-3">
+            <div className="flex items-center gap-3 min-w-0">
+              <FoodBadge art={product.art} sizeClass="w-14 h-14" iconSize="text-3xl" />
+              <div className="min-w-0">
+                <div className="text-[11px] font-bold text-cobalt truncate">{product.brand}</div>
+                <h3 className="text-[18px] font-extrabold text-obsidian leading-tight truncate">
+                  {product.name}
+                </h3>
+                <div className="text-[11.5px] text-slate-500 mt-0.5 tabular-nums">
+                  {product.servingSize} · {product.upc}
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* Nutri-Grade Scale A-E (inspired by reference) */}
+          <div className="flex items-center gap-1.5">
+            {NUTRI_GRADES.map(grade => {
+              const active = product.nutriGrade?.toUpperCase() === grade;
+              return (
+                <div
+                  key={grade}
+                  className={`flex-1 rounded-xl flex items-center justify-center font-extrabold text-xs transition ${
+                    active
+                      ? `${GRADE_COLORS[grade]} h-9 ring-2 ring-offset-2 ring-slate-900/15 shadow-sm scale-[1.03]`
+                      : 'bg-frost text-slate-400 h-7'
+                  }`}
+                >
+                  {grade}
+                </div>
+              );
+            })}
+          </div>
+
+          {/* Nutrition Grid */}
+          <div className="grid grid-cols-4 gap-2 text-center tabular-nums">
+            <div className="p-2.5 rounded-2xl bg-orange-50">
+              <div className="text-[10px] font-semibold text-orange-600 flex items-center justify-center gap-0.5">
+                <i className="ph-duotone ph-fire text-xs" />
+                <span>kcal</span>
+              </div>
+              <div className="text-sm font-extrabold text-orange-700 mt-0.5">
+                {Math.round(product.kcal * multiplier)}
+              </div>
+            </div>
+            <div className="p-2.5 rounded-2xl bg-emerald-50">
+              <div className="text-[10px] font-semibold text-emerald-600">Protein</div>
+              <div className="text-sm font-extrabold text-emerald-700 mt-0.5">
+                {(product.p * multiplier).toFixed(1)}g
+              </div>
+            </div>
+            <div className="p-2.5 rounded-2xl bg-yellow-50">
+              <div className="text-[10px] font-semibold text-yellow-600">Carbs</div>
+              <div className="text-sm font-extrabold text-yellow-700 mt-0.5">
+                {(product.c * multiplier).toFixed(1)}g
+              </div>
+            </div>
+            <div className="p-2.5 rounded-2xl bg-orange-50">
+              <div className="text-[10px] font-semibold text-orange-600">Fat</div>
+              <div className="text-sm font-extrabold text-orange-700 mt-0.5">
+                {(product.f * multiplier).toFixed(1)}g
+              </div>
+            </div>
+          </div>
+
+          {/* Macro Split Bar */}
+          <div className="space-y-1.5">
+            <div className="flex justify-between text-[11px] text-slate-500 font-medium tabular-nums">
+              <span>Macro Split</span>
+              <span className="font-bold text-obsidian">
+                P {pPct}% · C {cPct}% · F {fPct}%
+              </span>
+            </div>
+            <div className="h-2 rounded-full bg-frost overflow-hidden flex">
+              <div className="bg-emerald-500 h-full" style={{ width: `${pPct}%` }} />
+              <div className="bg-yellow-400 h-full" style={{ width: `${cPct}%` }} />
+              <div className="bg-orange-500 h-full" style={{ width: `${fPct}%` }} />
+            </div>
+            <div className="flex items-center justify-between text-[11px] text-slate-500 tabular-nums pt-0.5">
+              <span>Sugar {Math.round(product.sugar * multiplier)}g</span>
+              <span>Fiber {Math.round(product.fiber * multiplier)}g</span>
+              <span>Sodium {Math.round(product.sodium * multiplier)}mg</span>
+            </div>
+          </div>
+
+          {/* Servings Selector */}
+          <div className="flex items-center justify-between gap-2 p-2.5 rounded-2xl bg-frost">
+            <span className="text-xs font-bold text-obsidian pl-1.5">Servings</span>
+            <div className="flex gap-1.5">
+              {MULTIPLIERS.map(m => (
+                <button
+                  key={m}
+                  onClick={() => setMultiplier(m)}
+                  className={`px-3 py-1.5 rounded-full text-xs font-bold tabular-nums transition ${
+                    multiplier === m
+                      ? 'bg-cobalt text-white shadow-xs'
+                      : 'bg-white text-slate-600'
+                  }`}
+                >
+                  {m}x
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="flex gap-2">
+            <button
+              onClick={handleScanAgain}
+              className="px-4 py-3.5 rounded-full bg-frost text-obsidian text-xs font-bold active:scale-95 transition shrink-0"
+            >
+              Scan Again
+            </button>
+            <button
+              disabled={logging}
+              onClick={handleLog}
+              className="flex-1 py-3.5 rounded-full bg-cobalt disabled:opacity-50 text-white font-bold text-sm flex items-center justify-center gap-1.5 shadow-md active:scale-95 transition"
+            >
+              <Check className="w-4 h-4 stroke-[2.6]" />
               <span>
-                Log {multiplier}x ({Math.round(product.kcal * multiplier)} kcal)
+                {logging ? 'Logging...' : `Log ${multiplier}x (${Math.round(product.kcal * multiplier)} kcal)`}
               </span>
             </button>
-          </>
-        )}
-      </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

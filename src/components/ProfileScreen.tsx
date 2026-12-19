@@ -1,4 +1,4 @@
-import { Camera, ChevronLeft, ChevronRight, Eye, EyeOff, Lock, LogOut, Sparkles, Trash2 } from 'lucide-react';
+import { Camera, ChevronLeft, ChevronRight, Eye, EyeOff, Lock, LogOut, Moon, Sparkles, Sun, Trash2 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { kryoApi } from '../api/client';
 import type { UserProfile } from '../types';
@@ -109,6 +109,13 @@ export function ProfileScreen({
 
   const [confirmModal, setConfirmModal] = useState<'logout' | 'delete' | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const [darkMode, setDarkMode] = useState(() => {
+    try {
+      return document.documentElement.classList.contains('dark');
+    } catch {
+      return false;
+    }
+  });
   const [cropSrc, setCropSrc] = useState<string | null>(null);
   const [cropZoom, setCropZoom] = useState(1);
   const [cropOffset, setCropOffset] = useState({ x: 0, y: 0 });
@@ -217,6 +224,22 @@ export function ProfileScreen({
     } catch {
       onToast('Could not remove photo');
     }
+  }
+
+  function toggleDarkMode() {
+    const next = !darkMode;
+    setDarkMode(next);
+    document.documentElement.classList.toggle('dark', next);
+    try {
+      localStorage.setItem('nutricio_theme', next ? 'dark' : 'light');
+    } catch {
+      // ignore storage errors
+    }
+    const meta = document.getElementById('theme-color-meta');
+    if (meta) {
+      meta.setAttribute('content', next ? '#0B0F19' : '#F6F7FB');
+    }
+    onToast(next ? 'Dark mode enabled' : 'Light mode enabled');
   }
 
   async function toggleHealthSync() {
@@ -852,6 +875,35 @@ export function ProfileScreen({
             </div>
             <ChevronRight className="w-4 h-4 text-slate-300 shrink-0" />
           </button>
+
+          <div className="px-4 py-3 flex items-center gap-3">
+            <div className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 ${darkMode ? 'bg-indigo-500/20 text-indigo-400' : 'bg-slate-100 text-slate-700'}`}>
+              {darkMode ? <Moon className="w-4 h-4 stroke-[2.2]" /> : <Sun className="w-4 h-4 stroke-[2.2]" />}
+            </div>
+            <div className="flex-1 min-w-0">
+              <div className="text-[13.5px] font-bold text-obsidian leading-tight">
+                Dark Mode
+              </div>
+              <div className="text-[10.5px] text-slate-400 truncate mt-0.5">
+                {darkMode ? 'Dark appearance active' : 'Light appearance active'}
+              </div>
+            </div>
+            <button
+              role="switch"
+              aria-label="Toggle Dark Mode"
+              aria-checked={darkMode}
+              onClick={toggleDarkMode}
+              className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors shrink-0 ${
+                darkMode ? 'bg-cobalt' : 'bg-slate-200'
+              }`}
+            >
+              <span
+                className={`inline-block h-4 w-4 transform rounded-full bg-white shadow-sm transition-transform ${
+                  darkMode ? 'translate-x-6' : 'translate-x-1'
+                }`}
+              />
+            </button>
+          </div>
 
           <div className="px-4 py-3 flex items-center gap-3">
             <div className="w-8 h-8 rounded-xl bg-rose-50 text-rose-500 flex items-center justify-center shrink-0">

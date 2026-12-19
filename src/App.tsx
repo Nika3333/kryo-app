@@ -378,14 +378,21 @@ export default function App() {
     );
   }
 
+const isFullscreenScanner = currentScreen === 'ai-photo' || currentScreen === 'barcode';
+
   return (
     <div className="min-h-full flex flex-col bg-frost text-obsidian">
       {/* Main Mobile / Web Viewport */}
       <main className="flex-1 flex flex-col items-center justify-center md:py-6">
         <div className="fixed inset-0 md:relative w-full md:h-[820px] md:max-w-[412px] bg-frost md:rounded-[32px] md:border-[1.5px] md:border-slate-200 md:shadow-2xl overflow-hidden flex flex-col pt-[env(safe-area-inset-top)]">
           {/* Active Screen Viewport */}
-          <div ref={viewportRef} className="flex-1 overflow-y-auto phone-scroll bg-frost relative">
-            <div key={currentScreen === 'ai-coach' ? 'dashboard' : currentScreen} className="page-transition min-h-full">
+          <div
+            ref={viewportRef}
+            className={`flex-1 phone-scroll bg-frost relative ${
+              isFullscreenScanner ? 'overflow-hidden' : 'overflow-y-auto'
+            }`}
+          >
+            <div key={currentScreen === 'ai-coach' ? 'dashboard' : currentScreen} className="page-transition h-full min-h-full">
             {(currentScreen === 'dashboard' || currentScreen === 'ai-coach') && (
               <HomeScreen
                 daily={daily}
@@ -453,7 +460,7 @@ export default function App() {
               />
             )}
             </div>
-            <div className="h-24 shrink-0" aria-hidden="true" />
+            {!isFullscreenScanner && <div className="h-24 shrink-0" aria-hidden="true" />}
           </div>
 
           {/* Floating iOS Glass Bubble AI Coach Overlay */}
@@ -466,6 +473,7 @@ export default function App() {
           )}
 
           {/* Compact iOS Liquid Glass Floating Bubble Navbar */}
+          {!isFullscreenScanner && (
           <nav className="glass-bubble-nav absolute bottom-[max(0.7rem,env(safe-area-inset-bottom))] left-5 right-5 rounded-full px-1.5 py-1.5 z-30">
             <div className="grid grid-cols-5 items-center gap-0.5">
               <button
@@ -531,6 +539,7 @@ export default function App() {
               </button>
             </div>
           </nav>
+          )}
 
           {/* Synced Toast Notification */}
           <div

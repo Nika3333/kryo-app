@@ -195,3 +195,214 @@ body,
 .ios-soft-pulse {
   animation: softPulse 2.8s ease-in-out infinite;
 }
+
+@keyframes scannerSweep {
+  0% {
+    top: 8%;
+    opacity: 0.2;
+  }
+  15%, 85% {
+    opacity: 0.95;
+  }
+  50% {
+    top: 90%;
+  }
+  100% {
+    top: 8%;
+    opacity: 0.2;
+  }
+}
+
+.scanner-sweep {
+  animation: scannerSweep 2.4s ease-in-out infinite;
+}
+
+@keyframes sheetSlideUp {
+  0% {
+    opacity: 0;
+    transform: translateY(28px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.sheet-slide-up {
+  animation: sheetSlideUp 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* =========================================================
+   Dark Mode Theme (html.dark)
+   Keeps blue hero card & macro identity crisp and alive
+   ========================================================= */
+html.dark,
+html.dark body,
+html.dark #root {
+  background-color: #0B0F19;
+  color: #F1F5F9;
+  color-scheme: dark;
+}
+
+html.dark .bg-frost {
+  background-color: #0B0F19 !important;
+}
+
+html.dark .bg-frost\/70,
+html.dark .bg-frost\/80,
+html.dark .bg-frost\/90 {
+  background-color: rgba(11, 15, 25, 0.85) !important;
+}
+
+html.dark .segment-card {
+  background: #141B2D;
+  border-color: rgba(255, 255, 255, 0.07);
+  box-shadow: 0 10px 28px -14px rgba(0, 0, 0, 0.65);
+}
+
+html.dark .glass-bubble-nav {
+  background: rgba(20, 27, 45, 0.72);
+  border-color: rgba(255, 255, 255, 0.12);
+  box-shadow:
+    0 16px 40px -12px rgba(0, 0, 0, 0.65),
+    inset 0 1px 0 rgba(255, 255, 255, 0.09);
+}
+
+html.dark .liquid-glass-btn {
+  background: rgba(37, 99, 235, 0.18);
+  border-color: rgba(96, 165, 250, 0.28);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.12),
+    0 2px 8px -2px rgba(0, 0, 0, 0.45);
+  color: #60A5FA;
+}
+
+html.dark .text-obsidian {
+  color: #F1F5F9 !important;
+}
+
+html.dark .bg-white:not(.keep-white) {
+  background-color: #141B2D !important;
+}
+
+html.dark .bg-white\/80 {
+  background-color: rgba(255, 255, 255, 0.08) !important;
+}
+
+html.dark .bg-white\/90,
+html.dark .bg-white\/95 {
+  background-color: rgba(20, 27, 45, 0.92) !important;
+}
+
+html.dark .divide-slate-100 > :not([hidden]) ~ :not([hidden]),
+html.dark .border-slate-100 {
+  border-color: rgba(255, 255, 255, 0.07) !important;
+}
+
+html.dark .border-slate-200,
+html.dark .border-slate-200\/80,
+html.dark .border-slate-900\/5,
+html.dark .border-slate-900\/8,
+html.dark .border-slate-900\/10 {
+  border-color: rgba(255, 255, 255, 0.1) !important;
+}
+
+html.dark .bg-slate-100 {
+  background-color: #1E293B !important;
+}
+
+html.dark .bg-slate-200 {
+  background-color: #334155 !important;
+}
+
+html.dark .bg-cobalt-soft,
+html.dark .bg-cobalt-soft\/70 {
+  background-color: rgba(37, 99, 235, 0.18) !important;
+}
+
+html.dark .bg-cobalt-tint {
+  background-color: rgba(37, 99, 235, 0.25) !important;
+}
+
+html.dark .bg-emerald-50,
+html.dark .bg-emerald-50\/90 {
+  background-color: rgba(16, 185, 129, 0.14) !important;
+}
+
+html.dark .text-emerald-700 {
+  color: #6EE7B7 !important;
+}
+
+html.dark .bg-yellow-50,
+html.dark .bg-yellow-50\/90 {
+  background-color: rgba(234, 179, 8, 0.14) !important;
+}
+
+html.dark .text-yellow-700 {
+  color: #FDE047 !important;
+}
+
+html.dark .bg-orange-50,
+html.dark .bg-orange-50\/70,
+html.dark .bg-orange-50\/90 {
+  background-color: rgba(249, 115, 22, 0.14) !important;
+}
+
+html.dark .text-orange-700 {
+  color: #FDBA74 !important;
+}
+
+html.dark .bg-sky-50 {
+  background-color: rgba(14, 165, 233, 0.15) !important;
+}
+
+html.dark .bg-violet-50 {
+  background-color: rgba(139, 92, 246, 0.15) !important;
+}
+
+html.dark .bg-rose-50 {
+  background-color: rgba(244, 63, 94, 0.15) !important;
+}
+
+html.dark .border-rose-200\/70 {
+  border-color: rgba(244, 63, 94, 0.3) !important;
+}
+
+html.dark .bg-amber-50 {
+  background-color: rgba(245, 158, 11, 0.15) !important;
+}
+
+html.dark .text-amber-800 {
+  color: #FCD34D !important;
+}
+
+html.dark .text-slate-600 {
+  color: #CBD5E1 !important;
+}
+
+html.dark .text-slate-500 {
+  color: #94A3B8 !important;
+}
+
+html.dark .text-slate-400 {
+  color: #64748B !important;
+}
+
+html.dark .text-slate-300 {
+  color: #475569 !important;
+}
+
+html.dark .phone-scroll::-webkit-scrollbar-thumb {
+  background: #334155;
+}
+
+html.dark input,
+html.dark textarea,
+html.dark select {
+  color-scheme: dark;
+}
+
+/* Keep toggle switch knobs crisp white in dark mode */
+html.dark button[role='switch'] > span {
+  background-color: #FFFFFF !important;
+}

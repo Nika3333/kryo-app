@@ -22,30 +22,35 @@ export function AddMealHubScreen({ onNavigate, onQuickLogFood }: AddMealHubScree
   const quickActions: Array<{
     screen: ScreenId;
     label: string;
+    subtitle: string;
     icon: React.ReactNode;
     wrap: string;
   }> = [
     {
       screen: 'ai-photo',
       label: 'Photo Scan',
+      subtitle: 'Snap your plate',
       icon: <ScanLine className="w-5 h-5 stroke-[2.2]" />,
       wrap: 'bg-cobalt-soft text-cobalt'
     },
     {
       screen: 'barcode',
       label: 'Barcode',
+      subtitle: 'Scan a package',
       icon: <i className="ph-duotone ph-barcode text-2xl" />,
       wrap: 'bg-sky-50 text-sky-600'
     },
     {
       screen: 'quick-add',
       label: 'AI Describe',
+      subtitle: 'Type what you ate',
       icon: <Sparkles className="w-5 h-5 stroke-[2.2]" />,
       wrap: 'bg-violet-50 text-violet-600'
     },
     {
       screen: 'custom-meal',
       label: 'Custom Meal',
+      subtitle: 'Build a recipe',
       icon: <i className="ph-duotone ph-cooking-pot text-2xl" />,
       wrap: 'bg-emerald-50 text-emerald-600'
     }
@@ -70,26 +75,31 @@ export function AddMealHubScreen({ onNavigate, onQuickLogFood }: AddMealHubScree
       {/* Clean Search Shortcut Bar */}
       <button
         onClick={() => onNavigate('search')}
-        className="w-full px-4 py-3 rounded-2xl bg-white shadow-xs flex items-center gap-2.5 text-left active:scale-[0.99] transition"
+        className="w-full px-4 py-3.5 rounded-2xl bg-white shadow-xs border border-slate-900/5 flex items-center gap-2.5 text-left active:scale-[0.99] transition"
       >
         <Search className="w-4 h-4 text-slate-400 shrink-0" />
-        <span className="text-[13px] font-medium text-slate-400">Search foods...</span>
+        <span className="text-[13px] font-medium text-slate-400">Search foods or brands...</span>
       </button>
 
-      {/* Calm 2x2 Action Grid */}
-      <div className="grid grid-cols-2 gap-2.5 ios-fade-up">
+      {/* Modern 2x2 Action Grid */}
+      <div className="grid grid-cols-2 gap-3 ios-fade-up">
         {quickActions.map(action => (
           <button
             key={action.screen}
             onClick={() => onNavigate(action.screen)}
-            className="segment-card px-4 py-4 flex flex-col items-center justify-center gap-2.5 text-center active:scale-[0.97] transition"
+            className="segment-card px-4 py-4 flex flex-col items-start gap-3 text-left active:scale-[0.97] transition"
           >
-            <div className={`w-12 h-12 rounded-2xl flex items-center justify-center ${action.wrap}`}>
+            <div className={`w-11 h-11 rounded-2xl flex items-center justify-center ${action.wrap}`}>
               {action.icon}
             </div>
-            <span className="text-[13px] font-extrabold text-obsidian leading-tight">
-              {action.label}
-            </span>
+            <div>
+              <div className="text-[14px] font-extrabold text-obsidian leading-tight">
+                {action.label}
+              </div>
+              <div className="text-[11px] font-medium text-slate-400 mt-0.5">
+                {action.subtitle}
+              </div>
+            </div>
           </button>
         ))}
       </div>

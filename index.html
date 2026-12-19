@@ -3,7 +3,18 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <meta name="theme-color" content="#F6F7FB" />
+    <meta name="theme-color" content="#F6F7FB" id="theme-color-meta" />
+    <script>
+      (function () {
+        try {
+          if (localStorage.getItem('nutricio_theme') === 'dark') {
+            document.documentElement.classList.add('dark');
+            var m = document.getElementById('theme-color-meta');
+            if (m) m.setAttribute('content', '#0B0F19');
+          }
+        } catch (e) {}
+      })();
+    </script>
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
