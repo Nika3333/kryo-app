@@ -395,3 +395,37 @@ test('Profile persists birthDate/onboardingDone and DELETE /v1/auth/account remo
   assert.equal(primaryMe.status, 200);
   assert.equal(primaryMe.data.user.email, 'alex.test@example.com');
 });
+
+test('Per-user AI Helper settings persist and learn preferences from chats', async () => {
+  const initial = await apiJson<{ name: string; style: string; learnFromChats: boolean }>(
+    '/v1/ai/settings'
+  );
+  assert.equal(initial.status, 200);
+  assert.equal(initial.data.name, 'AI Helper');
+  assert.equal(initial.data.learnFromChats, true);
+
+  const saved = await apiJson<{ name: string; style: string; memory: string }>(
+    '/v1/ai/settings',
+    {
+      method: 'PUT',
+      body: JSON.stringify({ name: 'Nova', style: 'Direct', learnFromChats: true, memory: '' })
+    }
+  );
+  assert.equal(saved.status, 200);
+  assert.equal(saved.data.name, 'Nova');
+  assert.equal(saved.data.style, 'Direct');
+
+  const chat = await apiJson<{ reply: string; memory: string }>('/v1/ai/coach-chat', {
+    method: 'POST',
+    body: JSON.stringify({ message: "I don't like mushrooms. Give me dinner ideas." })
+  });
+  assert.equal(chat.status, 200);
+  assert.ok(chat.data.memory.toLowerCase().includes("don't like mushrooms"));
+  assert.ok(chat.data.reply.toLowerCase().includes('remember'));
+
+  const cleared = await apiJson<{ messages: unknown[] }>('/v1/ai/coach-chat', {
+    method: 'DELETE'
+  });
+  assert.equal(cleared.status, 200);
+  assert.equal(cleared.data.messages.length, 0);
+});

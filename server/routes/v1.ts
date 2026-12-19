@@ -1378,6 +1378,51 @@ export function createV1Router(db: DbAdapter): Router {
     }
   });
 
+  router.get('/ai/settings', async (_req, res, next) => {
+    try {
+      const userId = String(res.locals.userId);
+      const row = await db.queryOne<{
+        ai_name: string | null;
+        ai_style: string | null;
+        ai_memory: string | null;
+        ai_learn_from_chats: number | null;
+      }>(
+        'SELECT ai_name, ai_style, ai_memory, ai_learn_from_chats FROM users WHERE id = $1',
+        [userId]
+      );
+      res.json({
+        name: row?.ai_name?.trim() || 'AI Helper',
+        style: row?.ai_style?.trim() || 'Friendly',
+        memory: row?.ai_memory || '',
+        learnFromChats: row?.ai_learn_from_chats === undefined || row?.ai_learn_from_chats === null ? true : Boolean(row.ai_learn_from_chats)
+      });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.put('/ai/settings', async (req, res, next) => {
+    try {
+      const userId = String(res.locals.userId);
+      const allowedStyles = ['Friendly', 'Direct', 'Coach'];
+      const name = sanitizeText(req.body?.name, 40) || 'AI Helper';
+      const rawStyle = sanitizeText(req.body?.style, 20);
+      const style = allowedStyles.includes(rawStyle) ? rawStyle : 'Friendly';
+      const memory = sanitizeText(req.body?.memory ?? '', 600);
+      const learnFromChats =
+        typeof req.body?.learnFromChats === 'boolean' ? req.body.learnFromChats : true;
+
+      await db.execute(
+        `UPDATE users SET ai_name = $1, ai_style = $2, ai_memory = $3, ai_learn_from_chats = $4 WHERE id = $5`,
+        [name, style, memory, learnFromChats ? 1 : 0, userId]
+      );
+
+      res.json({ name, style, memory, learnFromChats });
+    } catch (err) {
+      next(err);
+    }
+  });
+
   router.get('/ai/coach-chat', async (_req, res, next) => {
     try {
       const userId = String(res.locals.userId);
@@ -1403,6 +1448,34 @@ export function createV1Router(db: DbAdapter): Router {
       const date = getSafeDateParam(req.body?.date);
       const summary = await buildDailySummary(db, userId, date);
 
+      const prefs = await db.queryOne<{
+        ai_style: string | null;
+        ai_memory: string | null;
+        ai_learn_from_chats: number | null;
+      }>('SELECT ai_style, ai_memory, ai_learn_from_chats FROM users WHERE id = $1', [userId]);
+
+      const learnEnabled =
+        prefs?.ai_learn_from_chats === undefined || prefs?.ai_learn_from_chats === null
+          ? true
+          : Boolean(prefs.ai_learn_from_chats);
+      let memory = (prefs?.ai_memory || '').trim();
+      let learnedNote = '';
+
+      if (learnEnabled) {
+        const match = message.match(
+          /\b(i\s+(?:don't\s+like|hate|love|prefer|am\s+allergic\s+to|can't\s+eat|avoid|am\s+vegan|am\s+vegetarian|do\s+keto)[^.!?]{0,80})/i
+        );
+        if (match) {
+          const note = sanitizeText(match[1], 90);
+          if (note && !memory.toLowerCase().includes(note.toLowerCase())) {
+            const combined = memory ? `${memory} · ${note}` : note;
+            memory = combined.slice(-600);
+            learnedNote = note;
+            await db.execute('UPDATE users SET ai_memory = $1 WHERE id = $2', [memory, userId]);
+          }
+        }
+      }
+
       const userMsgId = `cm_${Date.now()}_u_${randomBytes(2).toString('hex')}`;
       const nowUser = new Date().toISOString();
       await db.execute(
@@ -1410,7 +1483,17 @@ export function createV1Router(db: DbAdapter): Router {
         [userMsgId, userId, 'user', message, nowUser]
       );
 
-      const replyText = await generateCoachReply(message, summary.remaining, db);
+      let replyText = await generateCoachReply(message, summary.remaining, db);
+      const style = prefs?.ai_style || 'Friendly';
+      if (style === 'Direct') {
+        replyText = replyText.split(/(?<=[.!?])\s+/).slice(0, 2).join(' ');
+      } else if (style === 'Coach') {
+        replyText = `${replyText} Stay consistent today.`;
+      }
+      if (learnedNote) {
+        replyText = `Got it — I'll remember: "${learnedNote}". ${replyText}`;
+      }
+
       const botMsgId = `cm_${Date.now()}_a_${randomBytes(2).toString('hex')}`;
       const nowBot = new Date(Date.now() + 5).toISOString();
       await db.execute(
@@ -1423,7 +1506,7 @@ export function createV1Router(db: DbAdapter): Router {
         [userId]
       );
 
-      res.json({ reply: replyText, messages, remaining: summary.remaining });
+      res.json({ reply: replyText, messages, remaining: summary.remaining, memory });
     } catch (err) {
       next(err);
     }

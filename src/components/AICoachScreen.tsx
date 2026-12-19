@@ -1,4 +1,4 @@
-import { Send, Sparkles, Trash2, X } from 'lucide-react';
+import { ChevronLeft, Send, SlidersHorizontal, Sparkles, Trash2, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { kryoApi } from '../api/client';
 import type { CoachMessage, ScreenId } from '../types';
@@ -15,11 +15,22 @@ const QUICK_TOPICS = [
   'How to hit fiber goal?'
 ];
 
-export function AICoachScreen({ remaining, date, onNavigate }: AICoachScreenProps) {
+const AI_STYLES = ['Friendly', 'Direct', 'Coach'] as const;
+
+export function AICoachScreen({ date, onNavigate }: AICoachScreenProps) {
   const [messages, setMessages] = useState<CoachMessage[]>([]);
   const [input, setInput] = useState('');
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [showSettings, setShowSettings] = useState(false);
+
+  const [aiName, setAiName] = useState('AI Helper');
+  const [aiStyle, setAiStyle] = useState<string>('Friendly');
+  const [aiMemory, setAiMemory] = useState('');
+  const [learnFromChats, setLearnFromChats] = useState(true);
+  const [savingSettings, setSavingSettings] = useState(false);
+  const [settingsSaved, setSettingsSaved] = useState(false);
+
   const scrollRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -27,13 +38,23 @@ export function AICoachScreen({ remaining, date, onNavigate }: AICoachScreenProp
       .getCoachChat()
       .then(res => setMessages(res.messages))
       .catch(() => setError('Could not load chat history'));
+
+    kryoApi
+      .getAiSettings()
+      .then(s => {
+        setAiName(s.name || 'AI Helper');
+        setAiStyle(s.style || 'Friendly');
+        setAiMemory(s.memory || '');
+        setLearnFromChats(s.learnFromChats);
+      })
+      .catch(() => {});
   }, []);
 
   useEffect(() => {
-    if (scrollRef.current) {
+    if (scrollRef.current && !showSettings) {
       scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
     }
-  }, [messages, sending]);
+  }, [messages, sending, showSettings]);
 
   async function sendPrompt(preset?: string) {
     const text = (preset ?? input).trim();
@@ -45,6 +66,7 @@ export function AICoachScreen({ remaining, date, onNavigate }: AICoachScreenProp
     try {
       const res = await kryoApi.sendCoachMessage(text, date);
       setMessages(res.messages);
+      if (typeof res.memory === 'string') setAiMemory(res.memory);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to send message');
     } finally {
@@ -52,10 +74,37 @@ export function AICoachScreen({ remaining, date, onNavigate }: AICoachScreenProp
     }
   }
 
+  async function handleSaveSettings() {
+    setSavingSettings(true);
+    setSettingsSaved(false);
+    try {
+      const updated = await kryoApi.updateAiSettings({
+        name: aiName.trim() || 'AI Helper',
+        style: aiStyle,
+        memory: aiMemory,
+        learnFromChats
+      });
+      setAiName(updated.name);
+      setAiStyle(updated.style);
+      setAiMemory(updated.memory);
+      setLearnFromChats(updated.learnFromChats);
+      setSettingsSaved(true);
+      setTimeout(() => {
+        setSettingsSaved(false);
+        setShowSettings(false);
+      }, 650);
+    } catch {
+      setError('Could not save AI settings');
+    } finally {
+      setSavingSettings(false);
+    }
+  }
+
   async function handleClearChat() {
     try {
       await kryoApi.clearCoachChat();
       setMessages([]);
+      setShowSettings(false);
     } catch {
       setError('Could not clear chat');
     }
@@ -72,37 +121,43 @@ export function AICoachScreen({ remaining, date, onNavigate }: AICoachScreenProp
         className="ios-fade-up w-full max-w-[404px] h-[86dvh] max-h-[760px] rounded-[34px] bg-white/85 backdrop-blur-2xl border border-white/80 shadow-[0_28px_70px_-18px_rgba(15,23,42,0.35),inset_0_1px_0_rgba(255,255,255,0.9)] flex flex-col overflow-hidden"
       >
         {/* Minimal Frosted Header */}
-        <div className="px-4 py-3.5 border-b border-slate-900/5 flex items-center justify-between shrink-0 bg-white/40">
+        <div className="px-4 py-3.5 border-b border-slate-900/5 flex items-center justify-between shrink-0 bg-white/35">
           <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-9 h-9 rounded-2xl bg-gradient-to-br from-cobalt to-cyan-400 text-white flex items-center justify-center shadow-sm shrink-0">
-              <Sparkles className="w-4 h-4" />
-            </div>
-            <div className="min-w-0">
-              <div className="flex items-center gap-1.5">
-                <h2 className="text-[15px] font-extrabold text-obsidian leading-tight">
-                  AI Coach
-                </h2>
-                <span className="w-2 h-2 rounded-full bg-emerald-400 shrink-0" />
+            {showSettings ? (
+              <button
+                onClick={() => setShowSettings(false)}
+                aria-label="Back to chat"
+                className="w-9 h-9 rounded-full bg-slate-900/5 text-obsidian flex items-center justify-center active:scale-95 transition shrink-0"
+              >
+                <ChevronLeft className="w-4 h-4 stroke-[2.4]" />
+              </button>
+            ) : (
+              <div className="w-9 h-9 rounded-2xl bg-gradient-to-br from-cobalt to-cyan-400 text-white flex items-center justify-center shadow-sm shrink-0">
+                <Sparkles className="w-4 h-4" />
               </div>
-              <p className="text-[11px] font-semibold text-slate-400 tabular-nums truncate">
-                {remaining.kcal.toLocaleString()} kcal · {remaining.protein}g protein left
-              </p>
+            )}
+            <div className="flex items-center gap-1.5 min-w-0">
+              <h2 className="text-[16px] font-extrabold text-obsidian leading-tight truncate">
+                {showSettings ? 'Customize' : aiName}
+              </h2>
+              {!showSettings && <span className="w-2 h-2 rounded-full bg-emerald-400 shrink-0" />}
             </div>
           </div>
 
           <div className="flex items-center gap-1.5 shrink-0">
-            {messages.length > 0 && (
+            {!showSettings && (
               <button
-                onClick={handleClearChat}
-                title="Clear chat"
-                className="w-8 h-8 rounded-full bg-slate-900/5 text-slate-400 hover:text-rose-500 flex items-center justify-center active:scale-95 transition"
+                onClick={() => setShowSettings(true)}
+                aria-label="Customize AI"
+                title="Customize AI"
+                className="w-8 h-8 rounded-full bg-slate-900/5 text-slate-500 flex items-center justify-center active:scale-95 transition"
               >
-                <Trash2 className="w-3.5 h-3.5" />
+                <SlidersHorizontal className="w-3.5 h-3.5" />
               </button>
             )}
             <button
               onClick={() => onNavigate('dashboard')}
-              aria-label="Close AI Coach"
+              aria-label="Close AI Helper"
               className="w-8 h-8 rounded-full bg-slate-900/5 text-slate-500 flex items-center justify-center active:scale-95 transition"
             >
               <X className="w-4 h-4 stroke-[2.4]" />
@@ -110,93 +165,200 @@ export function AICoachScreen({ remaining, date, onNavigate }: AICoachScreenProp
           </div>
         </div>
 
-        {/* Scrollable Messages */}
-        <div
-          ref={scrollRef}
-          className="flex-1 overflow-y-auto px-4 py-4 space-y-3 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-        >
-          {error && (
-            <div className="px-3.5 py-2.5 rounded-2xl text-xs font-semibold text-amber-800 bg-amber-50/90">
-              {error}
-            </div>
-          )}
+        {/* Customize AI Settings View */}
+        {showSettings ? (
+          <div className="flex-1 overflow-y-auto px-4 py-4 space-y-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+            <label className="block space-y-1.5">
+              <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 px-1">
+                Name
+              </span>
+              <input
+                type="text"
+                maxLength={40}
+                value={aiName}
+                onChange={e => setAiName(e.target.value)}
+                placeholder="AI Helper"
+                className="w-full px-4 py-2.5 rounded-2xl bg-white/90 text-sm font-bold text-obsidian focus:outline-none focus:ring-2 focus:ring-cobalt/30"
+              />
+            </label>
 
-          {messages.length === 0 && !error && (
-            <div className="h-full flex flex-col items-center justify-center text-center px-6 space-y-2.5">
-              <div className="w-14 h-14 rounded-3xl bg-cobalt-soft/80 text-cobalt flex items-center justify-center shadow-xs">
-                <Sparkles className="w-7 h-7" />
-              </div>
-              <p className="text-[15px] font-extrabold text-obsidian">Ask anything about meals</p>
-              <p className="text-xs text-slate-400 leading-relaxed max-w-[240px]">
-                Get quick ideas, macro swaps, or tips tailored to your remaining{' '}
-                <strong className="text-slate-600">{remaining.kcal.toLocaleString()} kcal</strong>.
-              </p>
-            </div>
-          )}
-
-          {messages.map(msg =>
-            msg.role === 'user' ? (
-              <div key={msg.id} className="ios-fade-up flex justify-end">
-                <div className="max-w-[82%] px-4 py-2.5 rounded-[22px] rounded-br-md bg-gradient-to-br from-cobalt to-cyan-500 text-white text-[13px] font-medium leading-relaxed shadow-sm">
-                  {msg.text}
-                </div>
-              </div>
-            ) : (
-              <div key={msg.id} className="ios-fade-up flex items-end gap-2">
-                <div className="w-7 h-7 rounded-full bg-cobalt-soft text-cobalt flex items-center justify-center shrink-0">
-                  <Sparkles className="w-3.5 h-3.5" />
-                </div>
-                <div className="max-w-[82%] px-4 py-2.5 rounded-[22px] rounded-bl-md bg-white/95 text-[13px] text-obsidian leading-relaxed shadow-[0_2px_10px_-3px_rgba(15,23,42,0.08)]">
-                  {msg.text}
-                </div>
-              </div>
-            )
-          )}
-
-          {sending && (
-            <div className="flex items-end gap-2">
-              <div className="w-7 h-7 rounded-full bg-cobalt-soft text-cobalt flex items-center justify-center shrink-0">
-                <Sparkles className="w-3.5 h-3.5 animate-pulse" />
-              </div>
-              <div className="px-4 py-2.5 rounded-[22px] rounded-bl-md bg-white/95 text-xs font-semibold text-slate-400 shadow-xs">
-                Thinking...
+            <div className="space-y-1.5">
+              <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 px-1 block">
+                Style
+              </span>
+              <div className="grid grid-cols-3 gap-1 p-1 rounded-full bg-white/75">
+                {AI_STYLES.map(style => (
+                  <button
+                    key={style}
+                    type="button"
+                    onClick={() => setAiStyle(style)}
+                    className={`py-2 rounded-full text-xs font-bold transition ${
+                      aiStyle === style
+                        ? 'bg-cobalt text-white shadow-xs'
+                        : 'text-slate-500'
+                    }`}
+                  >
+                    {style}
+                  </button>
+                ))}
               </div>
             </div>
-          )}
-        </div>
 
-        {/* Bottom Chips & Composer */}
-        <div className="p-3.5 pt-2.5 space-y-2.5 shrink-0 bg-white/50 border-t border-slate-900/5">
-          <div className="flex gap-1.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-            {QUICK_TOPICS.map(topic => (
+            <div className="px-4 py-3 rounded-2xl bg-white/80 flex items-center justify-between gap-3">
+              <div>
+                <div className="text-xs font-extrabold text-obsidian">Learn from chats</div>
+                <div className="text-[11px] text-slate-400">
+                  Remembers your food preferences
+                </div>
+              </div>
               <button
-                key={topic}
-                onClick={() => sendPrompt(topic)}
-                className="px-3 py-1.5 rounded-full bg-white/90 shadow-[0_2px_8px_-3px_rgba(15,23,42,0.1)] text-[11px] font-semibold text-obsidian whitespace-nowrap active:scale-95 transition shrink-0"
+                type="button"
+                role="switch"
+                aria-checked={learnFromChats}
+                onClick={() => setLearnFromChats(v => !v)}
+                className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors shrink-0 ${
+                  learnFromChats ? 'bg-emerald-500' : 'bg-slate-200'
+                }`}
               >
-                {topic}
+                <span
+                  className={`inline-block h-4 w-4 transform rounded-full bg-white shadow-sm transition-transform ${
+                    learnFromChats ? 'translate-x-6' : 'translate-x-1'
+                  }`}
+                />
               </button>
-            ))}
-          </div>
+            </div>
 
-          <div className="flex items-center gap-2">
-            <input
-              type="text"
-              value={input}
-              onChange={e => setInput(e.target.value)}
-              onKeyDown={e => e.key === 'Enter' && sendPrompt()}
-              placeholder="Message AI Coach..."
-              className="flex-1 px-4 py-3 rounded-full bg-white/95 shadow-[inset_0_1px_2px_rgba(15,23,42,0.06)] text-[13px] font-medium text-obsidian placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-cobalt/30"
-            />
+            <label className="block space-y-1.5">
+              <div className="flex items-center justify-between px-1">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                  Saved Memory
+                </span>
+                {aiMemory && (
+                  <button
+                    type="button"
+                    onClick={() => setAiMemory('')}
+                    className="text-[11px] font-bold text-rose-500"
+                  >
+                    Clear
+                  </button>
+                )}
+              </div>
+              <textarea
+                rows={3}
+                maxLength={600}
+                value={aiMemory}
+                onChange={e => setAiMemory(e.target.value)}
+                placeholder="Preferences learned from your chats appear here..."
+                className="w-full px-4 py-2.5 rounded-2xl bg-white/90 text-xs font-medium text-obsidian placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-cobalt/30 resize-none"
+              />
+            </label>
+
             <button
-              disabled={sending || !input.trim()}
-              onClick={() => sendPrompt()}
-              className="w-11 h-11 rounded-full bg-gradient-to-br from-cobalt to-cyan-500 text-white flex items-center justify-center shrink-0 active:scale-90 transition shadow-sm disabled:opacity-45"
+              type="button"
+              disabled={savingSettings}
+              onClick={handleSaveSettings}
+              className="w-full py-3 rounded-full bg-gradient-to-br from-cobalt to-cyan-500 text-white text-xs font-extrabold active:scale-95 transition shadow-sm disabled:opacity-60"
             >
-              <Send className="w-4 h-4 stroke-[2.2]" />
+              {settingsSaved ? 'Saved!' : savingSettings ? 'Saving...' : 'Save Settings'}
             </button>
+
+            <div className="pt-2 border-t border-slate-900/5">
+              <button
+                type="button"
+                onClick={handleClearChat}
+                className="w-full py-2.5 rounded-full bg-rose-50/90 text-rose-600 text-xs font-bold flex items-center justify-center gap-1.5 active:scale-95 transition"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                <span>Delete Chat History</span>
+              </button>
+            </div>
           </div>
-        </div>
+        ) : (
+          <>
+            {/* Scrollable Messages */}
+            <div
+              ref={scrollRef}
+              className="flex-1 overflow-y-auto px-4 py-4 space-y-3 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+            >
+              {error && (
+                <div className="px-3.5 py-2.5 rounded-2xl text-xs font-semibold text-amber-800 bg-amber-50/90">
+                  {error}
+                </div>
+              )}
+
+              {messages.length === 0 && !error && (
+                <div className="h-full flex items-center justify-center">
+                  <div className="w-12 h-12 rounded-3xl bg-cobalt-soft/60 text-cobalt/80 flex items-center justify-center">
+                    <Sparkles className="w-6 h-6" />
+                  </div>
+                </div>
+              )}
+
+              {messages.map(msg =>
+                msg.role === 'user' ? (
+                  <div key={msg.id} className="ios-fade-up flex justify-end">
+                    <div className="max-w-[82%] px-4 py-2.5 rounded-[22px] rounded-br-md bg-gradient-to-br from-cobalt to-cyan-500 text-white text-[13px] font-medium leading-relaxed shadow-sm">
+                      {msg.text}
+                    </div>
+                  </div>
+                ) : (
+                  <div key={msg.id} className="ios-fade-up flex items-end gap-2">
+                    <div className="w-7 h-7 rounded-full bg-cobalt-soft text-cobalt flex items-center justify-center shrink-0">
+                      <Sparkles className="w-3.5 h-3.5" />
+                    </div>
+                    <div className="max-w-[82%] px-4 py-2.5 rounded-[22px] rounded-bl-md bg-white/95 text-[13px] text-obsidian leading-relaxed shadow-[0_2px_10px_-3px_rgba(15,23,42,0.08)]">
+                      {msg.text}
+                    </div>
+                  </div>
+                )
+              )}
+
+              {sending && (
+                <div className="flex items-end gap-2">
+                  <div className="w-7 h-7 rounded-full bg-cobalt-soft text-cobalt flex items-center justify-center shrink-0">
+                    <Sparkles className="w-3.5 h-3.5 animate-pulse" />
+                  </div>
+                  <div className="px-4 py-2.5 rounded-[22px] rounded-bl-md bg-white/95 text-xs font-semibold text-slate-400 shadow-xs">
+                    Thinking...
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* Bottom Transparent Chips & Composer */}
+            <div className="p-3.5 pt-2 space-y-2.5 shrink-0 bg-transparent">
+              <div className="flex gap-1.5 overflow-x-auto bg-transparent [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+                {QUICK_TOPICS.map(topic => (
+                  <button
+                    key={topic}
+                    onClick={() => sendPrompt(topic)}
+                    className="px-3 py-1.5 rounded-full bg-transparent border border-slate-900/12 text-[11px] font-semibold text-obsidian/85 whitespace-nowrap active:scale-95 transition shrink-0"
+                  >
+                    {topic}
+                  </button>
+                ))}
+              </div>
+
+              <div className="flex items-center gap-2">
+                <input
+                  type="text"
+                  value={input}
+                  onChange={e => setInput(e.target.value)}
+                  onKeyDown={e => e.key === 'Enter' && sendPrompt()}
+                  placeholder={`Message ${aiName}...`}
+                  className="flex-1 px-4 py-3 rounded-full bg-white/95 shadow-[inset_0_1px_2px_rgba(15,23,42,0.06)] text-[13px] font-medium text-obsidian placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-cobalt/30"
+                />
+                <button
+                  disabled={sending || !input.trim()}
+                  onClick={() => sendPrompt()}
+                  className="w-11 h-11 rounded-full bg-gradient-to-br from-cobalt to-cyan-500 text-white flex items-center justify-center shrink-0 active:scale-90 transition shadow-sm disabled:opacity-45"
+                >
+                  <Send className="w-4 h-4 stroke-[2.2]" />
+                </button>
+              </div>
+            </div>
+          </>
+        )}
       </div>
     </div>
   );

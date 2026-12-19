@@ -197,16 +197,40 @@ export const kryoApi = {
   },
 
   sendCoachMessage(message: string, date?: string) {
-    return request<{ reply: string; messages: CoachMessage[] }>('/v1/ai/coach-chat', {
-      method: 'POST',
-      body: JSON.stringify({ message, date })
-    });
+    return request<{ reply: string; messages: CoachMessage[]; memory?: string }>(
+      '/v1/ai/coach-chat',
+      {
+        method: 'POST',
+        body: JSON.stringify({ message, date })
+      }
+    );
   },
 
   clearCoachChat() {
     return request<{ messages: CoachMessage[] }>('/v1/ai/coach-chat', {
       method: 'DELETE'
     });
+  },
+
+  getAiSettings() {
+    return request<{ name: string; style: string; memory: string; learnFromChats: boolean }>(
+      '/v1/ai/settings'
+    );
+  },
+
+  updateAiSettings(settings: {
+    name?: string;
+    style?: string;
+    memory?: string;
+    learnFromChats?: boolean;
+  }) {
+    return request<{ name: string; style: string; memory: string; learnFromChats: boolean }>(
+      '/v1/ai/settings',
+      {
+        method: 'PUT',
+        body: JSON.stringify(settings)
+      }
+    );
   },
 
   getExpenditureAnalytics(range = '30d', goal?: string) {
