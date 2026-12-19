@@ -243,6 +243,7 @@ async function initSchema(db: DbAdapter): Promise<void> {
     'ALTER TABLE users ADD COLUMN ai_style TEXT',
     'ALTER TABLE users ADD COLUMN ai_memory TEXT',
     'ALTER TABLE users ADD COLUMN ai_learn_from_chats INTEGER NOT NULL DEFAULT 1',
+    'ALTER TABLE users ADD COLUMN ai_goggins_theme INTEGER NOT NULL DEFAULT 1',
     'ALTER TABLE sessions ADD COLUMN expires_at TEXT',
     'ALTER TABLE foods ADD COLUMN user_id TEXT'
   ]) {

@@ -1386,15 +1386,24 @@ export function createV1Router(db: DbAdapter): Router {
         ai_style: string | null;
         ai_memory: string | null;
         ai_learn_from_chats: number | null;
+        ai_goggins_theme: number | null;
       }>(
-        'SELECT ai_name, ai_style, ai_memory, ai_learn_from_chats FROM users WHERE id = $1',
+        'SELECT ai_name, ai_style, ai_memory, ai_learn_from_chats, ai_goggins_theme FROM users WHERE id = $1',
         [userId]
       );
+      const style = row?.ai_style === 'Goggins' ? 'Goggins' : 'Default';
       res.json({
         name: row?.ai_name?.trim() || 'AI Coach',
-        style: row?.ai_style?.trim() || 'Chill',
+        style,
         memory: row?.ai_memory || '',
-        learnFromChats: row?.ai_learn_from_chats === undefined || row?.ai_learn_from_chats === null ? true : Boolean(row.ai_learn_from_chats)
+        learnFromChats:
+          row?.ai_learn_from_chats === undefined || row?.ai_learn_from_chats === null
+            ? true
+            : Boolean(row.ai_learn_from_chats),
+        gogginsTheme:
+          row?.ai_goggins_theme === undefined || row?.ai_goggins_theme === null
+            ? true
+            : Boolean(row.ai_goggins_theme)
       });
     } catch (err) {
       next(err);
@@ -1404,20 +1413,20 @@ export function createV1Router(db: DbAdapter): Router {
   router.put('/ai/settings', async (req, res, next) => {
     try {
       const userId = String(res.locals.userId);
-      const allowedStyles = ['Chill', 'Goggins', 'Hype'];
       const name = sanitizeText(req.body?.name, 40) || 'AI Coach';
-      const rawStyle = sanitizeText(req.body?.style, 20);
-      const style = allowedStyles.includes(rawStyle) ? rawStyle : 'Chill';
+      const style = req.body?.style === 'Goggins' ? 'Goggins' : 'Default';
       const memory = sanitizeText(req.body?.memory ?? '', 600);
       const learnFromChats =
         typeof req.body?.learnFromChats === 'boolean' ? req.body.learnFromChats : true;
+      const gogginsTheme =
+        typeof req.body?.gogginsTheme === 'boolean' ? req.body.gogginsTheme : true;
 
       await db.execute(
-        `UPDATE users SET ai_name = $1, ai_style = $2, ai_memory = $3, ai_learn_from_chats = $4 WHERE id = $5`,
-        [name, style, memory, learnFromChats ? 1 : 0, userId]
+        `UPDATE users SET ai_name = $1, ai_style = $2, ai_memory = $3, ai_learn_from_chats = $4, ai_goggins_theme = $5 WHERE id = $6`,
+        [name, style, memory, learnFromChats ? 1 : 0, gogginsTheme ? 1 : 0, userId]
       );
 
-      res.json({ name, style, memory, learnFromChats });
+      res.json({ name, style, memory, learnFromChats, gogginsTheme });
     } catch (err) {
       next(err);
     }
@@ -1484,11 +1493,9 @@ export function createV1Router(db: DbAdapter): Router {
       );
 
       let replyText = await generateCoachReply(message, summary.remaining, db);
-      const style = prefs?.ai_style || 'Chill';
+      const style = prefs?.ai_style || 'Default';
       if (style === 'Goggins') {
         replyText = `Stay hard. ${replyText}`;
-      } else if (style === 'Hype') {
-        replyText = `Let's go! ${replyText}`;
       }
       if (learnedNote) {
         replyText = `Got it — I'll remember: "${learnedNote}". ${replyText}`;

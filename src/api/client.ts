@@ -213,9 +213,13 @@ export const kryoApi = {
   },
 
   getAiSettings() {
-    return request<{ name: string; style: string; memory: string; learnFromChats: boolean }>(
-      '/v1/ai/settings'
-    );
+    return request<{
+      name: string;
+      style: string;
+      memory: string;
+      learnFromChats: boolean;
+      gogginsTheme: boolean;
+    }>('/v1/ai/settings');
   },
 
   updateAiSettings(settings: {
@@ -223,14 +227,18 @@ export const kryoApi = {
     style?: string;
     memory?: string;
     learnFromChats?: boolean;
+    gogginsTheme?: boolean;
   }) {
-    return request<{ name: string; style: string; memory: string; learnFromChats: boolean }>(
-      '/v1/ai/settings',
-      {
-        method: 'PUT',
-        body: JSON.stringify(settings)
-      }
-    );
+    return request<{
+      name: string;
+      style: string;
+      memory: string;
+      learnFromChats: boolean;
+      gogginsTheme: boolean;
+    }>('/v1/ai/settings', {
+      method: 'PUT',
+      body: JSON.stringify(settings)
+    });
   },
 
   getExpenditureAnalytics(range = '30d', goal?: string) {

@@ -1,4 +1,4 @@
-import { ChevronLeft, Send, SlidersHorizontal, Sparkles, Trash2, X } from 'lucide-react';
+import { ChevronLeft, Flame, Send, SlidersHorizontal, Sparkles, Trash2, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { kryoApi } from '../api/client';
 import type { CoachMessage, ScreenId } from '../types';
@@ -15,7 +15,7 @@ const QUICK_TOPICS = [
   'How to hit fiber goal?'
 ];
 
-const AI_STYLES = ['Chill', 'Goggins', 'Hype'] as const;
+const AI_MODES = ['Default', 'Goggins'] as const;
 
 export function AICoachScreen({ date, onNavigate }: AICoachScreenProps) {
   const [messages, setMessages] = useState<CoachMessage[]>([]);
@@ -25,13 +25,16 @@ export function AICoachScreen({ date, onNavigate }: AICoachScreenProps) {
   const [showSettings, setShowSettings] = useState(false);
 
   const [aiName, setAiName] = useState('AI Coach');
-  const [aiStyle, setAiStyle] = useState<string>('Chill');
+  const [aiStyle, setAiStyle] = useState<string>('Default');
   const [aiMemory, setAiMemory] = useState('');
   const [learnFromChats, setLearnFromChats] = useState(true);
+  const [gogginsTheme, setGogginsTheme] = useState(true);
   const [savingSettings, setSavingSettings] = useState(false);
   const [settingsSaved, setSettingsSaved] = useState(false);
 
   const scrollRef = useRef<HTMLDivElement>(null);
+
+  const isAggressive = aiStyle === 'Goggins' && gogginsTheme;
 
   useEffect(() => {
     kryoApi
@@ -43,9 +46,10 @@ export function AICoachScreen({ date, onNavigate }: AICoachScreenProps) {
       .getAiSettings()
       .then(s => {
         setAiName(s.name || 'AI Coach');
-        setAiStyle(AI_STYLES.includes(s.style as (typeof AI_STYLES)[number]) ? s.style : 'Chill');
+        setAiStyle(s.style === 'Goggins' ? 'Goggins' : 'Default');
         setAiMemory(s.memory || '');
         setLearnFromChats(s.learnFromChats);
+        setGogginsTheme(s.gogginsTheme ?? true);
       })
       .catch(() => {});
   }, []);
@@ -82,12 +86,14 @@ export function AICoachScreen({ date, onNavigate }: AICoachScreenProps) {
         name: aiName.trim() || 'AI Coach',
         style: aiStyle,
         memory: aiMemory,
-        learnFromChats
+        learnFromChats,
+        gogginsTheme
       });
       setAiName(updated.name);
       setAiStyle(updated.style);
       setAiMemory(updated.memory);
       setLearnFromChats(updated.learnFromChats);
+      setGogginsTheme(updated.gogginsTheme);
       setSettingsSaved(true);
       setTimeout(() => {
         setSettingsSaved(false);
@@ -112,35 +118,63 @@ export function AICoachScreen({ date, onNavigate }: AICoachScreenProps) {
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center px-3.5 py-3 bg-obsidian/25 backdrop-blur-md"
+      className={`fixed inset-0 z-50 flex items-center justify-center px-3.5 py-3 backdrop-blur-md transition-colors duration-300 ${
+        isAggressive ? 'bg-black/55' : 'bg-obsidian/25'
+      }`}
       onClick={() => onNavigate('dashboard')}
     >
       {/* Floating iOS Liquid Glass Chat Bubble */}
       <div
         onClick={e => e.stopPropagation()}
-        className="ios-fade-up w-full max-w-[404px] h-[86dvh] max-h-[760px] rounded-[34px] bg-white/85 backdrop-blur-2xl border border-white/80 shadow-[0_28px_70px_-18px_rgba(15,23,42,0.35),inset_0_1px_0_rgba(255,255,255,0.9)] flex flex-col overflow-hidden"
+        className={`ios-fade-up w-full max-w-[404px] h-[86dvh] max-h-[760px] rounded-[34px] backdrop-blur-2xl flex flex-col overflow-hidden transition-all duration-300 ${
+          isAggressive
+            ? 'bg-[#0e1015]/92 border border-rose-500/35 shadow-[0_28px_70px_-14px_rgba(225,29,72,0.45),inset_0_1px_0_rgba(255,255,255,0.08)]'
+            : 'bg-white/85 border border-white/80 shadow-[0_28px_70px_-18px_rgba(15,23,42,0.35),inset_0_1px_0_rgba(255,255,255,0.9)]'
+        }`}
       >
         {/* Minimal Frosted Header */}
-        <div className="px-4 py-3.5 border-b border-slate-900/5 flex items-center justify-between shrink-0 bg-white/35">
+        <div
+          className={`px-4 py-3.5 border-b flex items-center justify-between shrink-0 transition-colors duration-300 ${
+            isAggressive ? 'border-white/10 bg-black/25' : 'border-slate-900/5 bg-white/35'
+          }`}
+        >
           <div className="flex items-center gap-2.5 min-w-0">
             {showSettings ? (
               <button
                 onClick={() => setShowSettings(false)}
                 aria-label="Back to chat"
-                className="w-9 h-9 rounded-full bg-slate-900/5 text-obsidian flex items-center justify-center active:scale-95 transition shrink-0"
+                className={`w-9 h-9 rounded-full flex items-center justify-center active:scale-95 transition shrink-0 ${
+                  isAggressive ? 'bg-white/10 text-white' : 'bg-slate-900/5 text-obsidian'
+                }`}
               >
                 <ChevronLeft className="w-4 h-4 stroke-[2.4]" />
               </button>
             ) : (
-              <div className="w-9 h-9 rounded-2xl bg-gradient-to-br from-cobalt to-cyan-400 text-white flex items-center justify-center shadow-sm shrink-0">
-                <Sparkles className="w-4 h-4" />
+              <div
+                className={`w-9 h-9 rounded-2xl text-white flex items-center justify-center shadow-sm shrink-0 transition-all duration-300 ${
+                  isAggressive
+                    ? 'bg-gradient-to-br from-rose-600 to-orange-500'
+                    : 'bg-gradient-to-br from-cobalt to-cyan-400'
+                }`}
+              >
+                {isAggressive ? <Flame className="w-4 h-4" /> : <Sparkles className="w-4 h-4" />}
               </div>
             )}
             <div className="flex items-center gap-1.5 min-w-0">
-              <h2 className="text-[19px] font-extrabold text-obsidian leading-tight truncate">
+              <h2
+                className={`text-[19px] font-extrabold leading-tight truncate ${
+                  isAggressive ? 'text-white' : 'text-obsidian'
+                }`}
+              >
                 {showSettings ? 'Customize' : aiName}
               </h2>
-              {!showSettings && <span className="w-2 h-2 rounded-full bg-emerald-400 shrink-0" />}
+              {!showSettings && (
+                <span
+                  className={`w-2 h-2 rounded-full shrink-0 ${
+                    isAggressive ? 'bg-rose-500 animate-pulse' : 'bg-emerald-400'
+                  }`}
+                />
+              )}
             </div>
           </div>
 
@@ -150,15 +184,19 @@ export function AICoachScreen({ date, onNavigate }: AICoachScreenProps) {
                 onClick={() => setShowSettings(true)}
                 aria-label="Customize AI"
                 title="Customize AI"
-                className="w-8 h-8 rounded-full bg-slate-900/5 text-slate-500 flex items-center justify-center active:scale-95 transition"
+                className={`w-8 h-8 rounded-full flex items-center justify-center active:scale-95 transition ${
+                  isAggressive ? 'bg-white/10 text-white/80' : 'bg-slate-900/5 text-slate-500'
+                }`}
               >
                 <SlidersHorizontal className="w-3.5 h-3.5" />
               </button>
             )}
             <button
               onClick={() => onNavigate('dashboard')}
-              aria-label="Close AI Helper"
-              className="w-8 h-8 rounded-full bg-slate-900/5 text-slate-500 flex items-center justify-center active:scale-95 transition"
+              aria-label="Close AI Coach"
+              className={`w-8 h-8 rounded-full flex items-center justify-center active:scale-95 transition ${
+                isAggressive ? 'bg-white/10 text-white/80' : 'bg-slate-900/5 text-slate-500'
+              }`}
             >
               <X className="w-4 h-4 stroke-[2.4]" />
             </button>
@@ -169,7 +207,11 @@ export function AICoachScreen({ date, onNavigate }: AICoachScreenProps) {
         {showSettings ? (
           <div className="flex-1 overflow-y-auto px-4 py-4 space-y-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
             <label className="block space-y-1.5">
-              <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 px-1">
+              <span
+                className={`text-[11px] font-bold uppercase tracking-wider px-1 ${
+                  isAggressive ? 'text-slate-400' : 'text-slate-400'
+                }`}
+              >
                 Name
               </span>
               <input
@@ -178,35 +220,94 @@ export function AICoachScreen({ date, onNavigate }: AICoachScreenProps) {
                 value={aiName}
                 onChange={e => setAiName(e.target.value)}
                 placeholder="AI Coach"
-                className="w-full px-4 py-2.5 rounded-2xl bg-white/90 text-sm font-bold text-obsidian focus:outline-none focus:ring-2 focus:ring-cobalt/30"
+                className={`w-full px-4 py-2.5 rounded-2xl text-sm font-bold focus:outline-none focus:ring-2 ${
+                  isAggressive
+                    ? 'bg-white/10 text-white placeholder-white/40 focus:ring-rose-500/40'
+                    : 'bg-white/90 text-obsidian focus:ring-cobalt/30'
+                }`}
               />
             </label>
 
             <div className="space-y-1.5">
               <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 px-1 block">
-                Mood
+                Mode
               </span>
-              <div className="grid grid-cols-3 gap-1 p-1 rounded-full bg-white/75">
-                {AI_STYLES.map(style => (
+              <div
+                className={`grid grid-cols-2 gap-1 p-1 rounded-full ${
+                  isAggressive ? 'bg-white/10' : 'bg-white/75'
+                }`}
+              >
+                {AI_MODES.map(mode => (
                   <button
-                    key={style}
+                    key={mode}
                     type="button"
-                    onClick={() => setAiStyle(style)}
-                    className={`py-2 rounded-full text-xs font-bold transition ${
-                      aiStyle === style
-                        ? 'bg-cobalt text-white shadow-xs'
-                        : 'text-slate-500'
+                    onClick={() => setAiStyle(mode)}
+                    className={`py-2 rounded-full text-xs font-bold transition flex items-center justify-center gap-1.5 ${
+                      aiStyle === mode
+                        ? mode === 'Goggins' && gogginsTheme
+                          ? 'bg-gradient-to-r from-rose-600 to-orange-500 text-white shadow-xs'
+                          : 'bg-cobalt text-white shadow-xs'
+                        : isAggressive
+                          ? 'text-white/60'
+                          : 'text-slate-500'
                     }`}
                   >
-                    {style}
+                    {mode === 'Goggins' && <Flame className="w-3.5 h-3.5" />}
+                    <span>{mode}</span>
                   </button>
                 ))}
               </div>
             </div>
 
-            <div className="px-4 py-3 rounded-2xl bg-white/80 flex items-center justify-between gap-3">
+            {aiStyle === 'Goggins' && (
+              <div
+                className={`px-4 py-3 rounded-2xl flex items-center justify-between gap-3 transition-colors ${
+                  isAggressive ? 'bg-rose-500/15 border border-rose-500/30' : 'bg-white/80'
+                }`}
+              >
+                <div>
+                  <div
+                    className={`text-xs font-extrabold ${
+                      isAggressive ? 'text-white' : 'text-obsidian'
+                    }`}
+                  >
+                    Aggressive theme
+                  </div>
+                  <div className="text-[11px] text-slate-400">
+                    Dark crimson look for Goggins mode
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={gogginsTheme}
+                  onClick={() => setGogginsTheme(v => !v)}
+                  className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors shrink-0 ${
+                    gogginsTheme ? 'bg-rose-600' : 'bg-slate-300'
+                  }`}
+                >
+                  <span
+                    className={`inline-block h-4 w-4 transform rounded-full bg-white shadow-sm transition-transform ${
+                      gogginsTheme ? 'translate-x-6' : 'translate-x-1'
+                    }`}
+                  />
+                </button>
+              </div>
+            )}
+
+            <div
+              className={`px-4 py-3 rounded-2xl flex items-center justify-between gap-3 ${
+                isAggressive ? 'bg-white/10' : 'bg-white/80'
+              }`}
+            >
               <div>
-                <div className="text-xs font-extrabold text-obsidian">Learn from chats</div>
+                <div
+                  className={`text-xs font-extrabold ${
+                    isAggressive ? 'text-white' : 'text-obsidian'
+                  }`}
+                >
+                  Learn from chats
+                </div>
                 <div className="text-[11px] text-slate-400">
                   Remembers your food preferences
                 </div>
@@ -217,7 +318,7 @@ export function AICoachScreen({ date, onNavigate }: AICoachScreenProps) {
                 aria-checked={learnFromChats}
                 onClick={() => setLearnFromChats(v => !v)}
                 className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors shrink-0 ${
-                  learnFromChats ? 'bg-emerald-500' : 'bg-slate-200'
+                  learnFromChats ? 'bg-emerald-500' : 'bg-slate-300'
                 }`}
               >
                 <span
@@ -249,7 +350,11 @@ export function AICoachScreen({ date, onNavigate }: AICoachScreenProps) {
                 value={aiMemory}
                 onChange={e => setAiMemory(e.target.value)}
                 placeholder="Preferences learned from your chats appear here..."
-                className="w-full px-4 py-2.5 rounded-2xl bg-white/90 text-xs font-medium text-obsidian placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-cobalt/30 resize-none"
+                className={`w-full px-4 py-2.5 rounded-2xl text-xs font-medium focus:outline-none focus:ring-2 resize-none ${
+                  isAggressive
+                    ? 'bg-white/10 text-white placeholder-white/35 focus:ring-rose-500/40'
+                    : 'bg-white/90 text-obsidian placeholder-slate-400 focus:ring-cobalt/30'
+                }`}
               />
             </label>
 
@@ -257,16 +362,22 @@ export function AICoachScreen({ date, onNavigate }: AICoachScreenProps) {
               type="button"
               disabled={savingSettings}
               onClick={handleSaveSettings}
-              className="w-full py-3 rounded-full bg-gradient-to-br from-cobalt to-cyan-500 text-white text-xs font-extrabold active:scale-95 transition shadow-sm disabled:opacity-60"
+              className={`w-full py-3 rounded-full text-white text-xs font-extrabold active:scale-95 transition shadow-sm disabled:opacity-60 ${
+                isAggressive
+                  ? 'bg-gradient-to-r from-rose-600 to-orange-500'
+                  : 'bg-gradient-to-br from-cobalt to-cyan-500'
+              }`}
             >
               {settingsSaved ? 'Saved!' : savingSettings ? 'Saving...' : 'Save Settings'}
             </button>
 
-            <div className="pt-2 border-t border-slate-900/5">
+            <div className={`pt-2 border-t ${isAggressive ? 'border-white/10' : 'border-slate-900/5'}`}>
               <button
                 type="button"
                 onClick={handleClearChat}
-                className="w-full py-2.5 rounded-full bg-rose-50/90 text-rose-600 text-xs font-bold flex items-center justify-center gap-1.5 active:scale-95 transition"
+                className={`w-full py-2.5 rounded-full text-xs font-bold flex items-center justify-center gap-1.5 active:scale-95 transition ${
+                  isAggressive ? 'bg-rose-500/15 text-rose-400' : 'bg-rose-50/90 text-rose-600'
+                }`}
               >
                 <Trash2 className="w-3.5 h-3.5" />
                 <span>Delete Chat History</span>
@@ -288,11 +399,21 @@ export function AICoachScreen({ date, onNavigate }: AICoachScreenProps) {
 
               {messages.length === 0 && !error && (
                 <div className="h-full flex flex-col items-center justify-center text-center gap-2.5 px-6">
-                  <div className="w-12 h-12 rounded-3xl bg-cobalt-soft/60 text-cobalt/80 flex items-center justify-center">
-                    <Sparkles className="w-6 h-6" />
+                  <div
+                    className={`w-12 h-12 rounded-3xl flex items-center justify-center ${
+                      isAggressive
+                        ? 'bg-rose-500/20 text-rose-400'
+                        : 'bg-cobalt-soft/60 text-cobalt/80'
+                    }`}
+                  >
+                    {isAggressive ? <Flame className="w-6 h-6" /> : <Sparkles className="w-6 h-6" />}
                   </div>
-                  <p className="text-[15px] font-bold text-obsidian/80">
-                    How can I help today?
+                  <p
+                    className={`text-[15px] font-bold ${
+                      isAggressive ? 'text-white/85' : 'text-obsidian/80'
+                    }`}
+                  >
+                    {isAggressive ? 'Stay hard. What do you need?' : 'How can I help today?'}
                   </p>
                 </div>
               )}
@@ -300,16 +421,38 @@ export function AICoachScreen({ date, onNavigate }: AICoachScreenProps) {
               {messages.map(msg =>
                 msg.role === 'user' ? (
                   <div key={msg.id} className="ios-fade-up flex justify-end">
-                    <div className="max-w-[82%] px-4 py-2.5 rounded-[22px] rounded-br-md bg-gradient-to-br from-cobalt to-cyan-500 text-white text-[13px] font-medium leading-relaxed shadow-sm">
+                    <div
+                      className={`max-w-[82%] px-4 py-2.5 rounded-[22px] rounded-br-md text-white text-[13px] font-medium leading-relaxed shadow-sm ${
+                        isAggressive
+                          ? 'bg-gradient-to-br from-rose-600 to-orange-500'
+                          : 'bg-gradient-to-br from-cobalt to-cyan-500'
+                      }`}
+                    >
                       {msg.text}
                     </div>
                   </div>
                 ) : (
                   <div key={msg.id} className="ios-fade-up flex items-end gap-2">
-                    <div className="w-7 h-7 rounded-full bg-cobalt-soft text-cobalt flex items-center justify-center shrink-0">
-                      <Sparkles className="w-3.5 h-3.5" />
+                    <div
+                      className={`w-7 h-7 rounded-full flex items-center justify-center shrink-0 ${
+                        isAggressive
+                          ? 'bg-rose-500/20 text-rose-400'
+                          : 'bg-cobalt-soft text-cobalt'
+                      }`}
+                    >
+                      {isAggressive ? (
+                        <Flame className="w-3.5 h-3.5" />
+                      ) : (
+                        <Sparkles className="w-3.5 h-3.5" />
+                      )}
                     </div>
-                    <div className="max-w-[82%] px-4 py-2.5 rounded-[22px] rounded-bl-md bg-white/95 text-[13px] text-obsidian leading-relaxed shadow-[0_2px_10px_-3px_rgba(15,23,42,0.08)]">
+                    <div
+                      className={`max-w-[82%] px-4 py-2.5 rounded-[22px] rounded-bl-md text-[13px] leading-relaxed shadow-[0_2px_10px_-3px_rgba(15,23,42,0.08)] ${
+                        isAggressive
+                          ? 'bg-white/10 text-white'
+                          : 'bg-white/95 text-obsidian'
+                      }`}
+                    >
                       {msg.text}
                     </div>
                   </div>
@@ -318,10 +461,26 @@ export function AICoachScreen({ date, onNavigate }: AICoachScreenProps) {
 
               {sending && (
                 <div className="flex items-end gap-2">
-                  <div className="w-7 h-7 rounded-full bg-cobalt-soft text-cobalt flex items-center justify-center shrink-0">
-                    <Sparkles className="w-3.5 h-3.5 animate-pulse" />
+                  <div
+                    className={`w-7 h-7 rounded-full flex items-center justify-center shrink-0 ${
+                      isAggressive
+                        ? 'bg-rose-500/20 text-rose-400'
+                        : 'bg-cobalt-soft text-cobalt'
+                    }`}
+                  >
+                    {isAggressive ? (
+                      <Flame className="w-3.5 h-3.5 animate-pulse" />
+                    ) : (
+                      <Sparkles className="w-3.5 h-3.5 animate-pulse" />
+                    )}
                   </div>
-                  <div className="px-4 py-2.5 rounded-[22px] rounded-bl-md bg-white/95 text-xs font-semibold text-slate-400 shadow-xs">
+                  <div
+                    className={`px-4 py-2.5 rounded-[22px] rounded-bl-md text-xs font-semibold shadow-xs ${
+                      isAggressive
+                        ? 'bg-white/10 text-white/60'
+                        : 'bg-white/95 text-slate-400'
+                    }`}
+                  >
                     Thinking...
                   </div>
                 </div>
@@ -335,7 +494,11 @@ export function AICoachScreen({ date, onNavigate }: AICoachScreenProps) {
                   <button
                     key={topic}
                     onClick={() => sendPrompt(topic)}
-                    className="px-3 py-1.5 rounded-full bg-transparent border border-slate-900/12 text-[11px] font-semibold text-obsidian/85 whitespace-nowrap active:scale-95 transition shrink-0"
+                    className={`px-3 py-1.5 rounded-full bg-transparent border text-[11px] font-semibold whitespace-nowrap active:scale-95 transition shrink-0 ${
+                      isAggressive
+                        ? 'border-white/20 text-white/80'
+                        : 'border-slate-900/12 text-obsidian/85'
+                    }`}
                   >
                     {topic}
                   </button>
@@ -349,12 +512,20 @@ export function AICoachScreen({ date, onNavigate }: AICoachScreenProps) {
                   onChange={e => setInput(e.target.value)}
                   onKeyDown={e => e.key === 'Enter' && sendPrompt()}
                   placeholder={`Message ${aiName}...`}
-                  className="flex-1 px-4 py-3 rounded-full bg-white/95 shadow-[inset_0_1px_2px_rgba(15,23,42,0.06)] text-[13px] font-medium text-obsidian placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-cobalt/30"
+                  className={`flex-1 px-4 py-3 rounded-full text-[13px] font-medium focus:outline-none focus:ring-2 ${
+                    isAggressive
+                      ? 'bg-white/10 text-white placeholder-white/40 focus:ring-rose-500/40'
+                      : 'bg-white/95 text-obsidian placeholder-slate-400 shadow-[inset_0_1px_2px_rgba(15,23,42,0.06)] focus:ring-cobalt/30'
+                  }`}
                 />
                 <button
                   disabled={sending || !input.trim()}
                   onClick={() => sendPrompt()}
-                  className="w-11 h-11 rounded-full bg-gradient-to-br from-cobalt to-cyan-500 text-white flex items-center justify-center shrink-0 active:scale-90 transition shadow-sm disabled:opacity-45"
+                  className={`w-11 h-11 rounded-full text-white flex items-center justify-center shrink-0 active:scale-90 transition shadow-sm disabled:opacity-45 ${
+                    isAggressive
+                      ? 'bg-gradient-to-br from-rose-600 to-orange-500'
+                      : 'bg-gradient-to-br from-cobalt to-cyan-500'
+                  }`}
                 >
                   <Send className="w-4 h-4 stroke-[2.2]" />
                 </button>
