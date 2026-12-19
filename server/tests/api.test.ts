@@ -408,12 +408,12 @@ test('Per-user AI Helper settings persist and learn preferences from chats', asy
     '/v1/ai/settings',
     {
       method: 'PUT',
-      body: JSON.stringify({ name: 'Nova', style: 'Angry', learnFromChats: true, memory: '' })
+      body: JSON.stringify({ name: 'Nova', style: 'Goggins', learnFromChats: true, memory: '' })
     }
   );
   assert.equal(saved.status, 200);
   assert.equal(saved.data.name, 'Nova');
-  assert.equal(saved.data.style, 'Angry');
+  assert.equal(saved.data.style, 'Goggins');
 
   const chat = await apiJson<{ reply: string; memory: string }>('/v1/ai/coach-chat', {
     method: 'POST',

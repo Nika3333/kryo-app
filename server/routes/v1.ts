@@ -1404,7 +1404,7 @@ export function createV1Router(db: DbAdapter): Router {
   router.put('/ai/settings', async (req, res, next) => {
     try {
       const userId = String(res.locals.userId);
-      const allowedStyles = ['Chill', 'Angry', 'Hype'];
+      const allowedStyles = ['Chill', 'Goggins', 'Hype'];
       const name = sanitizeText(req.body?.name, 40) || 'AI Coach';
       const rawStyle = sanitizeText(req.body?.style, 20);
       const style = allowedStyles.includes(rawStyle) ? rawStyle : 'Chill';
@@ -1485,8 +1485,8 @@ export function createV1Router(db: DbAdapter): Router {
 
       let replyText = await generateCoachReply(message, summary.remaining, db);
       const style = prefs?.ai_style || 'Chill';
-      if (style === 'Angry') {
-        replyText = `No excuses. ${replyText}`;
+      if (style === 'Goggins') {
+        replyText = `Stay hard. ${replyText}`;
       } else if (style === 'Hype') {
         replyText = `Let's go! ${replyText}`;
       }

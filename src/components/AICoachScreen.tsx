@@ -15,7 +15,7 @@ const QUICK_TOPICS = [
   'How to hit fiber goal?'
 ];
 
-const AI_STYLES = ['Chill', 'Angry', 'Hype'] as const;
+const AI_STYLES = ['Chill', 'Goggins', 'Hype'] as const;
 
 export function AICoachScreen({ date, onNavigate }: AICoachScreenProps) {
   const [messages, setMessages] = useState<CoachMessage[]>([]);
