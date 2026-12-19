@@ -3,13 +3,11 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { kryoApi } from './api/client';
 import { AddMealHubScreen } from './components/AddMealHubScreen';
 import { AICoachScreen } from './components/AICoachScreen';
-import { AIPhotoScreen } from './components/AIPhotoScreen';
 import { AuthScreen } from './components/AuthScreen';
 import { OnboardingFlow } from './components/OnboardingFlow';
-import { BarcodeScreen } from './components/BarcodeScreen';
 import { HomeScreen } from './components/HomeScreen';
+import { MealCaptureScreen, type CaptureMode } from './components/MealCaptureScreen';
 import { ProfileScreen } from './components/ProfileScreen';
-import { QuickAddCustomScreen } from './components/QuickAddCustomScreen';
 import { SearchScreen } from './components/SearchScreen';
 import { StatisticsScreen } from './components/StatisticsScreen';
 import type {
@@ -378,7 +376,23 @@ export default function App() {
     );
   }
 
-const isFullscreenScanner = currentScreen === 'ai-photo' || currentScreen === 'barcode';
+  const isCaptureScreen =
+    currentScreen === 'ai-photo' ||
+    currentScreen === 'barcode' ||
+    currentScreen === 'quick-add' ||
+    currentScreen === 'custom-meal';
+  const captureMode: CaptureMode =
+    currentScreen === 'barcode'
+      ? 'barcode'
+      : currentScreen === 'quick-add' || currentScreen === 'custom-meal'
+        ? 'ai'
+        : 'photo';
+
+  const handleCaptureModeChange = (nextMode: CaptureMode) => {
+    setCurrentScreen(
+      nextMode === 'barcode' ? 'barcode' : nextMode === 'ai' ? 'quick-add' : 'ai-photo'
+    );
+  };
 
   return (
     <div className="min-h-full flex flex-col bg-frost text-obsidian">
@@ -389,10 +403,19 @@ const isFullscreenScanner = currentScreen === 'ai-photo' || currentScreen === 'b
           <div
             ref={viewportRef}
             className={`flex-1 phone-scroll bg-frost relative ${
-              isFullscreenScanner ? 'overflow-hidden' : 'overflow-y-auto'
+              isCaptureScreen ? 'overflow-hidden' : 'overflow-y-auto'
             }`}
           >
-            <div key={currentScreen === 'ai-coach' ? 'dashboard' : currentScreen} className="page-transition h-full min-h-full">
+            <div
+              key={
+                currentScreen === 'ai-coach'
+                  ? 'dashboard'
+                  : isCaptureScreen
+                    ? 'capture-hub'
+                    : currentScreen
+              }
+              className="page-transition h-full min-h-full"
+            >
             {(currentScreen === 'dashboard' || currentScreen === 'ai-coach') && (
               <HomeScreen
                 daily={daily}
@@ -413,25 +436,15 @@ const isFullscreenScanner = currentScreen === 'ai-photo' || currentScreen === 'b
                 onQuickLogFood={f => handleQuickLogFood(f, 1)}
               />
             )}
-            {currentScreen === 'ai-photo' && (
-              <AIPhotoScreen
+            {isCaptureScreen && (
+              <MealCaptureScreen
+                mode={captureMode}
+                onModeChange={handleCaptureModeChange}
                 onNavigate={setCurrentScreen}
                 onLogVisionMeal={handleLogVisionMeal}
-              />
-            )}
-            {currentScreen === 'barcode' && (
-              <BarcodeScreen
-                onNavigate={setCurrentScreen}
                 onLogBarcode={handleLogBarcode}
-              />
-            )}
-            {(currentScreen === 'quick-add' || currentScreen === 'custom-meal') && (
-              <QuickAddCustomScreen
-                initialFocus={currentScreen === 'custom-meal' ? 'custom' : 'ai'}
-                onNavigate={setCurrentScreen}
                 onLogParsedMeal={handleLogParsedMeal}
                 onSaveAndLogCustomMeal={handleSaveAndLogCustomMeal}
-                onQuickLogStaple={handleQuickLogStaple}
               />
             )}
             {currentScreen === 'analytics' && (
@@ -460,7 +473,7 @@ const isFullscreenScanner = currentScreen === 'ai-photo' || currentScreen === 'b
               />
             )}
             </div>
-            {!isFullscreenScanner && <div className="h-24 shrink-0" aria-hidden="true" />}
+            {!isCaptureScreen && <div className="h-24 shrink-0" aria-hidden="true" />}
           </div>
 
           {/* Floating iOS Glass Bubble AI Coach Overlay */}
@@ -473,7 +486,7 @@ const isFullscreenScanner = currentScreen === 'ai-photo' || currentScreen === 'b
           )}
 
           {/* Compact iOS Liquid Glass Floating Bubble Navbar */}
-          {!isFullscreenScanner && (
+          {!isCaptureScreen && (
           <nav className="glass-bubble-nav absolute bottom-[max(0.7rem,env(safe-area-inset-bottom))] left-5 right-5 rounded-full px-1.5 py-1.5 z-30">
             <div className="grid grid-cols-5 items-center gap-0.5">
               <button
