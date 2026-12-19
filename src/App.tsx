@@ -334,9 +334,17 @@ export default function App() {
 
   if (!authReady) {
     return (
-      <div className="min-h-[100dvh] flex items-center justify-center bg-frost">
-        <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-green-600 via-green-500 to-lime-400 text-white flex items-center justify-center ios-soft-pulse">
-          <i className="ph-duotone ph-plant text-2xl" />
+      <div className="min-h-[100dvh] flex flex-col items-center justify-center bg-frost gap-4">
+        <div className="w-20 h-20 rounded-[26px] bg-gradient-to-br from-green-600 via-green-500 to-lime-400 text-white flex items-center justify-center shadow-[0_18px_38px_-14px_rgba(34,197,94,0.65)] ios-soft-pulse">
+          <i className="ph-duotone ph-plant text-5xl" />
+        </div>
+        <div className="flex flex-col items-center gap-2">
+          <span className="text-lg font-extrabold tracking-tight text-obsidian">Nutricio</span>
+          <div className="flex items-center gap-1.5">
+            <span className="w-1.5 h-1.5 rounded-full bg-green-500 animate-bounce [animation-delay:-0.2s]" />
+            <span className="w-1.5 h-1.5 rounded-full bg-green-500 animate-bounce [animation-delay:-0.1s]" />
+            <span className="w-1.5 h-1.5 rounded-full bg-green-500 animate-bounce" />
+          </div>
         </div>
       </div>
     );

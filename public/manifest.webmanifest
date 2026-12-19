@@ -1,7 +1,7 @@
 {
-  "name": "Nutricio — Nutrition & Calorie Tracker",
+  "name": "Nutricio",
   "short_name": "Nutricio",
-  "description": "Adaptive nutrition tracking, AI meal vision, barcode scanning, and TDEE telemetry.",
+  "description": "Nutrition & calorie tracker with AI coaching and barcode scanning.",
   "id": "/",
   "start_url": "/",
   "scope": "/",
@@ -22,12 +22,6 @@
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "any"
-    },
-    {
-      "src": "/icons/icon-512-maskable.png",
-      "sizes": "512x512",
-      "type": "image/png",
-      "purpose": "maskable"
     }
   ]
 }
