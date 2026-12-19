@@ -168,7 +168,7 @@ export function AICoachScreen({ date, onNavigate }: AICoachScreenProps) {
 
   return (
     <div
-      className={`fixed inset-0 z-50 flex items-center justify-center px-3.5 py-3 backdrop-blur-md transition-colors duration-300 ${
+      className={`fixed inset-0 z-50 flex items-center justify-center px-3.5 py-3 w-full h-[100dvh] backdrop-blur-md transition-colors duration-300 ${
         isAggressive ? 'bg-black/55' : 'bg-obsidian/25'
       }`}
       onClick={() => onNavigate('dashboard')}
@@ -176,7 +176,7 @@ export function AICoachScreen({ date, onNavigate }: AICoachScreenProps) {
       {/* Floating iOS Liquid Glass Chat Bubble */}
       <div
         onClick={e => e.stopPropagation()}
-        className={`ios-fade-up w-full max-w-[404px] h-[86dvh] max-h-[760px] rounded-[34px] backdrop-blur-2xl flex flex-col overflow-hidden transition-all duration-300 ${
+        className={`ai-scale-from-btn w-full max-w-[404px] h-[86dvh] max-h-[760px] rounded-[34px] backdrop-blur-2xl flex flex-col overflow-hidden transition-all duration-300 ${
           isAggressive
             ? 'bg-[#0e1015]/95 border border-rose-500/35 shadow-[0_28px_70px_-14px_rgba(225,29,72,0.45),inset_0_1px_0_rgba(255,255,255,0.08)]'
             : 'bg-white/85 border border-white/80 shadow-[0_28px_70px_-18px_rgba(15,23,42,0.35),inset_0_1px_0_rgba(255,255,255,0.9)]'

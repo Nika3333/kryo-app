@@ -783,7 +783,7 @@ export function createV1Router(db: DbAdapter): Router {
     try {
       const userId = String(res.locals.userId);
       const endDateStr = getSafeDateParam(req.query.endDate);
-      const days = Math.min(14, Math.max(3, Number(req.query.days) || 7));
+      const days = Math.min(62, Math.max(3, Number(req.query.days) || 7));
       const user = await db.queryOne<UserRow>('SELECT target_kcal FROM users WHERE id = $1', [
         userId
       ]);

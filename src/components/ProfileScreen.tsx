@@ -371,7 +371,7 @@ export function ProfileScreen({
         </h2>
         <button
           onClick={() => setEditOpen(true)}
-          className="px-3.5 py-1.5 rounded-full bg-cobalt/10 border border-cobalt/25 text-cobalt backdrop-blur-md text-xs font-bold active:scale-95 transition"
+          className="liquid-glass-btn px-3.5 py-1.5 rounded-full text-xs font-bold active:scale-95 transition"
         >
           Edit
         </button>
@@ -433,7 +433,7 @@ export function ProfileScreen({
           <span className="text-[15px] font-extrabold text-obsidian">Daily Goals</span>
           <button
             onClick={() => setEditOpen(true)}
-            className="text-[11px] font-bold px-3 py-1 rounded-full bg-cobalt/10 border border-cobalt/25 text-cobalt backdrop-blur-md active:scale-95 transition"
+            className="liquid-glass-btn text-[11px] font-bold px-3 py-1 rounded-full active:scale-95 transition"
           >
             Edit
           </button>
