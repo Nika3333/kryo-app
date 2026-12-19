@@ -1,5 +1,6 @@
 import { ChevronLeft, ChevronRight, Plus, Sparkles, Trash2 } from 'lucide-react';
 import type { DailyLogsResponse, FoodItem, ScreenId } from '../types';
+import { APP_VERSION } from '../version';
 import { FoodBadge } from './FoodBadge';
 
 interface HomeScreenProps {
@@ -56,6 +57,9 @@ export function HomeScreen({
               >
                 <ChevronRight className="w-3.5 h-3.5" />
               </button>
+              <span className="ml-1 px-1.5 py-0.5 rounded bg-white border border-slate-200 text-[9px] font-mono font-bold text-slate-500 leading-none">
+                v{APP_VERSION}
+              </span>
             </div>
             <h2 className="text-lg font-extrabold tracking-tight text-obsidian leading-tight">
               {date === new Date().toISOString().slice(0, 10) ? 'Today’s Summary' : 'Daily Summary'}

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { kryoApi } from '../api/client';
 import type { UserProfile } from '../types';
+import { APP_VERSION } from '../version';
 
 interface ProfileScreenProps {
   profile: UserProfile;
@@ -300,6 +301,10 @@ export function ProfileScreen({ profile, onProfileUpdated, onToast }: ProfileScr
           >
             {draft.units}
           </button>
+        </div>
+        <div className="flex items-center justify-between pt-2 border-t border-slate-100 text-xs">
+          <span className="font-semibold text-obsidian">App Version</span>
+          <span className="font-mono text-xs font-bold text-slate-500">v{APP_VERSION}</span>
         </div>
       </div>
     </div>
