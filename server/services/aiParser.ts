@@ -189,6 +189,78 @@ function unitToGrams(qty: number, unit: string | undefined, defaultServingGrams:
   return Math.round(qty * defaultServingGrams);
 }
 
+const ALLOWED_FOOD_ICONS = new Set([
+  'ph-fish',
+  'ph-egg-crack',
+  'ph-avocado',
+  'ph-grains',
+  'ph-bread',
+  'ph-carrot',
+  'ph-coffee',
+  'ph-bowl-food',
+  'ph-fork-knife',
+  'ph-ice-cream',
+  'ph-brandy',
+  'ph-cooking-pot',
+  'ph-orange',
+  'ph-pizza'
+]);
+
+function pickFoodIcon(name: string, suggested?: string): string {
+  if (suggested && ALLOWED_FOOD_ICONS.has(suggested)) return suggested;
+  const n = name.toLowerCase();
+  if (/salmon|tuna|fish|shrimp|cod|sushi/.test(n)) return 'ph-fish';
+  if (/egg|omelette/.test(n)) return 'ph-egg-crack';
+  if (/avocado|guac/.test(n)) return 'ph-avocado';
+  if (/oat|rice|quinoa|pasta|grain|cereal|banana|berry|berries|fruit/.test(n)) return 'ph-grains';
+  if (/bread|toast|bagel|bun|wrap|sourdough/.test(n)) return 'ph-bread';
+  if (/broccoli|salad|spinach|veg|carrot|greens|cucumber|tomato/.test(n)) return 'ph-carrot';
+  if (/coffee|latte|espresso|tea|matcha/.test(n)) return 'ph-coffee';
+  if (/yogurt|skyr|ice cream|milk|smoothie/.test(n)) return 'ph-ice-cream';
+  if (/shake|protein|whey/.test(n)) return 'ph-brandy';
+  if (/pizza/.test(n)) return 'ph-pizza';
+  if (/chicken|beef|steak|turkey|pork|meat|burger/.test(n)) return 'ph-fork-knife';
+  return 'ph-bowl-food';
+}
+
+function parseNum(v: unknown, fallback = 0): number {
+  const n = Number(v);
+  return Number.isFinite(n) && n >= 0 ? n : fallback;
+}
+
+async function callGeminiJson(parts: Array<Record<string, unknown>>): Promise<unknown | null> {
+  const apiKey = process.env.GEMINI_API_KEY?.trim();
+  if (!apiKey) return null;
+
+  const model = (process.env.GEMINI_MODEL || 'gemini-2.5-flash').trim();
+  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+
+  try {
+    const res = await fetch(endpoint, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      signal: AbortSignal.timeout(15000),
+      body: JSON.stringify({
+        contents: [{ parts }],
+        generationConfig: {
+          temperature: 0.2,
+          responseMimeType: 'application/json'
+        }
+      })
+    });
+    if (!res.ok) return null;
+    const data = (await res.json()) as {
+      candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+    };
+    const rawText = data.candidates?.[0]?.content?.parts?.[0]?.text;
+    if (!rawText) return null;
+    const cleaned = rawText.replace(/^```json\s*/i, '').replace(/\s*```$/i, '').trim();
+    return JSON.parse(cleaned);
+  } catch {
+    return null;
+  }
+}
+
 export async function parseNaturalMealDescription(
   prompt: string,
   db: DbAdapter
@@ -196,6 +268,44 @@ export async function parseNaturalMealDescription(
   const cleanPrompt = prompt.trim();
   if (!cleanPrompt) return [];
 
+  // 1. Try Gemini Flash for accurate natural-language nutrition breakdown
+  const geminiResult = await callGeminiJson([
+    {
+      text: `Parse this meal or recipe description into individual food items with accurate nutrition estimates.
+Return ONLY a JSON array of objects with these exact keys:
+- name (string, short clear food name)
+- grams (number, estimated weight in grams for the stated portion)
+- kcal (number, total calories for that portion)
+- p (number, protein grams for that portion, 1 decimal)
+- c (number, carbs grams for that portion, 1 decimal)
+- f (number, fat grams for that portion, 1 decimal)
+
+Meal description: "${cleanPrompt}"`
+    }
+  ]);
+
+  if (Array.isArray(geminiResult) && geminiResult.length > 0) {
+    const normalized: ParsedMealItem[] = geminiResult
+      .slice(0, 12)
+      .map((entry: Record<string, unknown>) => {
+        const name = String(entry?.name || '').trim().slice(0, 80);
+        if (!name) return null;
+        return {
+          name,
+          art: pickFoodIcon(name),
+          grams: Math.max(1, Math.round(parseNum(entry.grams, 100))),
+          kcal: Math.round(parseNum(entry.kcal, 0)),
+          p: Math.round(parseNum(entry.p, 0) * 10) / 10,
+          c: Math.round(parseNum(entry.c, 0) * 10) / 10,
+          f: Math.round(parseNum(entry.f, 0) * 10) / 10
+        };
+      })
+      .filter((x): x is ParsedMealItem => x !== null);
+
+    if (normalized.length > 0) return normalized;
+  }
+
+  // 2. Local DB / preset fallback when GEMINI_API_KEY is unset or unavailable
   const dbFoods = await db.query<DbFoodRow>(
     'SELECT name, art, serving_grams, kcal, protein, carbs, fat FROM foods'
   );
@@ -304,6 +414,62 @@ export async function analyzeMealVision(input: {
   filename?: string;
   preset?: string;
 }): Promise<{ model: string; items: VisionDetectedItem[] }> {
+  // 1. Try Gemini Vision when a real image data URL + GEMINI_API_KEY are available
+  if (input.imageBase64 && input.imageBase64.startsWith('data:image/')) {
+    const match = input.imageBase64.match(/^data:(image\/[a-zA-Z0-9.+-]+);base64,(.+)$/);
+    if (match) {
+      const mimeType = match[1];
+      const base64Data = match[2];
+      const modelName = (process.env.GEMINI_MODEL || 'gemini-2.5-flash').trim();
+      const geminiResult = await callGeminiJson([
+        {
+          text: `Identify the visible food items in this meal photo and estimate realistic portion weights and nutrition per 100g.
+Return ONLY a JSON array of objects with these exact keys:
+- name (string, clear food item name)
+- confidence (integer 50-99)
+- grams (integer, estimated serving weight in grams on the plate)
+- kcalPer100 (number)
+- pPer100 (number)
+- cPer100 (number)
+- fPer100 (number)`
+        },
+        {
+          inlineData: {
+            mimeType,
+            data: base64Data
+          }
+        }
+      ]);
+
+      if (Array.isArray(geminiResult) && geminiResult.length > 0) {
+        const items: VisionDetectedItem[] = geminiResult
+          .slice(0, 10)
+          .map((entry: Record<string, unknown>, idx: number) => {
+            const name = String(entry?.name || '').trim().slice(0, 80);
+            if (!name) return null;
+            return {
+              id: `gem_${idx + 1}`,
+              name,
+              art: pickFoodIcon(name),
+              confidence: Math.min(99, Math.max(50, Math.round(parseNum(entry.confidence, 85)))),
+              grams: Math.max(10, Math.round(parseNum(entry.grams, 100))),
+              kcalPer100: Math.round(parseNum(entry.kcalPer100, 120)),
+              pPer100: Math.round(parseNum(entry.pPer100, 8) * 10) / 10,
+              cPer100: Math.round(parseNum(entry.cPer100, 10) * 10) / 10,
+              fPer100: Math.round(parseNum(entry.fPer100, 4) * 10) / 10,
+              selected: true
+            };
+          })
+          .filter((x): x is VisionDetectedItem => x !== null);
+
+        if (items.length > 0) {
+          return { model: `Gemini (${modelName})`, items };
+        }
+      }
+    }
+  }
+
+  // 2. Fallback when GEMINI_API_KEY is unset or unavailable
   const hint = `${input.preset || ''} ${input.filename || ''}`.toLowerCase();
 
   if (hint.includes('chicken') || hint.includes('power') || hint.includes('bowl')) {

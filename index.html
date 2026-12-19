@@ -9,6 +9,7 @@
         try {
           if (localStorage.getItem('nutricio_theme') === 'dark') {
             document.documentElement.classList.add('dark');
+            document.documentElement.style.backgroundColor = '#0B0F19';
             var m = document.getElementById('theme-color-meta');
             if (m) m.setAttribute('content', '#0B0F19');
           }

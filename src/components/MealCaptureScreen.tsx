@@ -9,7 +9,6 @@ import {
   RotateCcw,
   ScanBarcode,
   Search,
-  ShieldCheck,
   Sparkles,
   Trash2,
   X,
@@ -99,6 +98,14 @@ export function MealCaptureScreen({
   const [aiPrompt, setAiPrompt] = useState('');
   const [parsedItems, setParsedItems] = useState<ParsedNaturalItem[]>([]);
   const [editingIdx, setEditingIdx] = useState<number | null>(null);
+  const [editDraft, setEditDraft] = useState<{
+    name: string;
+    grams: string;
+    kcal: string;
+    p: string;
+    c: string;
+    f: string;
+  }>({ name: '', grams: '', kcal: '', p: '', c: '', f: '' });
   const [parsingAi, setParsingAi] = useState(false);
   const [aiError, setAiError] = useState<string | null>(null);
   const [customMealName, setCustomMealName] = useState('');
@@ -388,11 +395,46 @@ export function MealCaptureScreen({
     );
   };
 
-  const updateParsedField = (
-    idx: number,
-    patch: Partial<Pick<ParsedNaturalItem, 'name' | 'grams' | 'kcal' | 'p' | 'c' | 'f'>>
-  ) => {
-    setParsedItems(prev => prev.map((item, i) => (i === idx ? { ...item, ...patch } : item)));
+  const startEditingItem = (idx: number, item: ParsedNaturalItem) => {
+    setEditingIdx(idx);
+    setEditDraft({
+      name: item.name,
+      grams: String(item.grams),
+      kcal: String(item.kcal),
+      p: String(item.p),
+      c: String(item.c),
+      f: String(item.f)
+    });
+  };
+
+  const discardEditingItem = () => {
+    setEditingIdx(null);
+  };
+
+  const parseDraftNum = (raw: string, fallback = 0) => {
+    const cleaned = raw.trim();
+    if (!cleaned) return fallback;
+    const n = Number(cleaned);
+    return Number.isFinite(n) && n >= 0 ? n : fallback;
+  };
+
+  const saveEditingItem = (idx: number) => {
+    setParsedItems(prev =>
+      prev.map((item, i) =>
+        i === idx
+          ? {
+              ...item,
+              name: editDraft.name.trim() || item.name,
+              grams: Math.round(parseDraftNum(editDraft.grams, item.grams)),
+              kcal: Math.round(parseDraftNum(editDraft.kcal, item.kcal)),
+              p: Math.round(parseDraftNum(editDraft.p, item.p) * 10) / 10,
+              c: Math.round(parseDraftNum(editDraft.c, item.c) * 10) / 10,
+              f: Math.round(parseDraftNum(editDraft.f, item.f) * 10) / 10
+            }
+          : item
+      )
+    );
+    setEditingIdx(null);
   };
 
   const selectedVision = visionItems.filter(i => i.selected);
@@ -474,7 +516,7 @@ export function MealCaptureScreen({
           {mode === 'photo' && (
             <>
               {/* Framed Rounded Camera Card (generous size, NOT full-screen) */}
-              <div className="relative w-full h-[55dvh] min-h-[410px] max-h-[510px] rounded-[30px] overflow-hidden bg-[#0F172A] shadow-lg border border-slate-900/10">
+              <div className="relative w-full h-[63dvh] min-h-[470px] max-h-[570px] rounded-[30px] overflow-hidden bg-[#0F172A] shadow-lg border border-slate-900/10">
                 {previewUrl ? (
                   <img
                     src={previewUrl}
@@ -584,13 +626,6 @@ export function MealCaptureScreen({
                   >
                     <Search className="w-5 h-5 stroke-[2]" />
                   </button>
-                </div>
-              )}
-
-              {!previewUrl && (
-                <div className="flex items-center justify-center gap-1.5 text-[10.5px] font-medium text-slate-400">
-                  <ShieldCheck className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
-                  <span>Camera pauses when minimized · Photos aren&apos;t stored</span>
                 </div>
               )}
 
@@ -743,7 +778,7 @@ export function MealCaptureScreen({
               {!barcodeProduct ? (
                 <>
                   {/* Framed Rounded Barcode Camera Card */}
-                  <div className="relative w-full h-[55dvh] min-h-[410px] max-h-[510px] rounded-[30px] overflow-hidden bg-[#0F172A] shadow-lg border border-slate-900/10">
+                  <div className="relative w-full h-[63dvh] min-h-[470px] max-h-[570px] rounded-[30px] overflow-hidden bg-[#0F172A] shadow-lg border border-slate-900/10">
                     {cameraActive ? (
                       <video
                         ref={videoRef}
@@ -1081,7 +1116,11 @@ export function MealCaptureScreen({
                           </div>
                           <div className="flex items-center gap-1 shrink-0">
                             <button
-                              onClick={() => setEditingIdx(editingIdx === idx ? null : idx)}
+                              onClick={() =>
+                                editingIdx === idx
+                                  ? discardEditingItem()
+                                  : startEditingItem(idx, item)
+                              }
                               aria-label="Edit item"
                               className={`w-7 h-7 rounded-full flex items-center justify-center transition ${
                                 editingIdx === idx
@@ -1104,39 +1143,118 @@ export function MealCaptureScreen({
                         </div>
 
                         {editingIdx === idx ? (
-                          <div className="pt-1.5 border-t border-slate-200/70 space-y-2">
-                            <input
-                              type="text"
-                              value={item.name}
-                              onChange={e => updateParsedField(idx, { name: e.target.value })}
-                              className="w-full px-3 py-1.5 rounded-xl bg-white text-xs font-bold text-obsidian focus:outline-none focus:ring-2 focus:ring-cobalt/25"
-                            />
-                            <div className="grid grid-cols-5 gap-1.5 text-center tabular-nums">
-                              {(
-                                [
-                                  ['g', 'grams'],
-                                  ['kcal', 'kcal'],
-                                  ['P', 'p'],
-                                  ['C', 'c'],
-                                  ['F', 'f']
-                                ] as const
-                              ).map(([label, key]) => (
-                                <label key={key} className="space-y-0.5">
-                                  <span className="text-[9px] font-bold text-slate-400 block">
-                                    {label}
-                                  </span>
-                                  <input
-                                    type="number"
-                                    value={item[key]}
-                                    onChange={e =>
-                                      updateParsedField(idx, {
-                                        [key]: Math.max(0, Number(e.target.value) || 0)
-                                      })
-                                    }
-                                    className="w-full px-1 py-1 rounded-lg bg-white text-[11px] font-bold text-obsidian text-center focus:outline-none focus:ring-1 focus:ring-cobalt/30"
-                                  />
-                                </label>
-                              ))}
+                          <div className="pt-2.5 border-t border-slate-200/70 space-y-2.5 ios-fade-up">
+                            <label className="block space-y-1">
+                              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 px-1">
+                                Item Name
+                              </span>
+                              <input
+                                type="text"
+                                value={editDraft.name}
+                                onChange={e =>
+                                  setEditDraft(prev => ({ ...prev, name: e.target.value }))
+                                }
+                                placeholder="Food name"
+                                className="w-full px-3 py-2 rounded-xl bg-white text-xs font-bold text-obsidian focus:outline-none focus:ring-2 focus:ring-cobalt/30"
+                              />
+                            </label>
+
+                            <div className="grid grid-cols-2 gap-2 tabular-nums">
+                              <label className="block space-y-1">
+                                <span className="text-[10px] font-bold text-slate-400 px-1">
+                                  Grams (g)
+                                </span>
+                                <input
+                                  type="text"
+                                  inputMode="decimal"
+                                  value={editDraft.grams}
+                                  onChange={e =>
+                                    setEditDraft(prev => ({ ...prev, grams: e.target.value }))
+                                  }
+                                  placeholder="0"
+                                  className="w-full px-3 py-2 rounded-xl bg-white text-xs font-extrabold text-obsidian focus:outline-none focus:ring-2 focus:ring-cobalt/30"
+                                />
+                              </label>
+                              <label className="block space-y-1">
+                                <span className="text-[10px] font-bold text-orange-600 px-1">
+                                  Calories (kcal)
+                                </span>
+                                <input
+                                  type="text"
+                                  inputMode="decimal"
+                                  value={editDraft.kcal}
+                                  onChange={e =>
+                                    setEditDraft(prev => ({ ...prev, kcal: e.target.value }))
+                                  }
+                                  placeholder="0"
+                                  className="w-full px-3 py-2 rounded-xl bg-orange-50 text-xs font-extrabold text-orange-700 focus:outline-none focus:ring-2 focus:ring-orange-400/40"
+                                />
+                              </label>
+                            </div>
+
+                            <div className="grid grid-cols-3 gap-2 tabular-nums">
+                              <label className="block space-y-1">
+                                <span className="text-[10px] font-bold text-emerald-600 px-1">
+                                  Protein (g)
+                                </span>
+                                <input
+                                  type="text"
+                                  inputMode="decimal"
+                                  value={editDraft.p}
+                                  onChange={e =>
+                                    setEditDraft(prev => ({ ...prev, p: e.target.value }))
+                                  }
+                                  placeholder="0"
+                                  className="w-full px-2 py-2 rounded-xl bg-emerald-50 text-xs font-extrabold text-emerald-700 text-center focus:outline-none focus:ring-2 focus:ring-emerald-400/40"
+                                />
+                              </label>
+                              <label className="block space-y-1">
+                                <span className="text-[10px] font-bold text-yellow-600 px-1">
+                                  Carbs (g)
+                                </span>
+                                <input
+                                  type="text"
+                                  inputMode="decimal"
+                                  value={editDraft.c}
+                                  onChange={e =>
+                                    setEditDraft(prev => ({ ...prev, c: e.target.value }))
+                                  }
+                                  placeholder="0"
+                                  className="w-full px-2 py-2 rounded-xl bg-yellow-50 text-xs font-extrabold text-yellow-700 text-center focus:outline-none focus:ring-2 focus:ring-yellow-400/40"
+                                />
+                              </label>
+                              <label className="block space-y-1">
+                                <span className="text-[10px] font-bold text-orange-600 px-1">
+                                  Fat (g)
+                                </span>
+                                <input
+                                  type="text"
+                                  inputMode="decimal"
+                                  value={editDraft.f}
+                                  onChange={e =>
+                                    setEditDraft(prev => ({ ...prev, f: e.target.value }))
+                                  }
+                                  placeholder="0"
+                                  className="w-full px-2 py-2 rounded-xl bg-orange-50 text-xs font-extrabold text-orange-700 text-center focus:outline-none focus:ring-2 focus:ring-orange-400/40"
+                                />
+                              </label>
+                            </div>
+
+                            <div className="grid grid-cols-2 gap-2 pt-0.5">
+                              <button
+                                type="button"
+                                onClick={discardEditingItem}
+                                className="py-2 rounded-full bg-white text-slate-600 text-xs font-bold shadow-xs active:scale-95 transition"
+                              >
+                                Discard
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => saveEditingItem(idx)}
+                                className="py-2 rounded-full bg-cobalt text-white text-xs font-bold shadow-xs active:scale-95 transition"
+                              >
+                                Save
+                              </button>
                             </div>
                           </div>
                         ) : (

@@ -490,7 +490,9 @@ export default function App() {
               />
             )}
             </div>
-            {!isCaptureScreen && <div className="h-24 shrink-0" aria-hidden="true" />}
+            {!isCaptureScreen && (
+              <div className="h-[calc(8.5rem+env(safe-area-inset-bottom))] shrink-0" aria-hidden="true" />
+            )}
           </div>
 
           {/* Floating iOS Glass Bubble AI Coach Overlay */}
@@ -501,6 +503,12 @@ export default function App() {
               onNavigate={setCurrentScreen}
             />
           )}
+
+          {/* Solid Safe-Area Footer Backdrop so phone nav bar never flashes wrong color */}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute bottom-0 left-0 right-0 h-[env(safe-area-inset-bottom)] bg-frost z-20"
+          />
 
           {/* Compact iOS Liquid Glass Floating Bubble Navbar */}
           {!isCaptureScreen && (

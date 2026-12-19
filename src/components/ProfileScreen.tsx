@@ -230,12 +230,14 @@ export function ProfileScreen({
     const next = !darkMode;
     setDarkMode(next);
     document.documentElement.classList.toggle('dark', next);
+    document.documentElement.style.backgroundColor = next ? '#0B0F19' : '#F6F7FB';
+    document.body.style.backgroundColor = next ? '#0B0F19' : '#F6F7FB';
     try {
       localStorage.setItem('nutricio_theme', next ? 'dark' : 'light');
     } catch {
       // ignore storage errors
     }
-    const meta = document.getElementById('theme-color-meta');
+    const meta = document.getElementById('theme-color-meta') as HTMLMetaElement | null;
     if (meta) {
       meta.setAttribute('content', next ? '#0B0F19' : '#F6F7FB');
     }

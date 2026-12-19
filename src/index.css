@@ -13,6 +13,18 @@ input[type='password']::-ms-clear {
   display: none;
 }
 
+/* Remove number input spinner/counter arrows globally across the app */
+input[type='number']::-webkit-outer-spin-button,
+input[type='number']::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+input[type='number'] {
+  -moz-appearance: textfield;
+  appearance: textfield;
+}
+
 html,
 body,
 #root {
@@ -290,8 +302,9 @@ html.dark .glass-mode-pill-active {
    ========================================================= */
 html.dark,
 html.dark body,
-html.dark #root {
-  background-color: #0B0F19;
+html.dark #root,
+html.dark main {
+  background-color: #0B0F19 !important;
   color: #F1F5F9;
   color-scheme: dark;
 }
