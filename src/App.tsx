@@ -1,6 +1,6 @@
 import { BarChart3, Home, Plus, Search, User } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { getAuthToken, kryoApi, setAuthToken } from './api/client';
+import { kryoApi } from './api/client';
 import { AddMealHubScreen } from './components/AddMealHubScreen';
 import { AICoachScreen } from './components/AICoachScreen';
 import { AIPhotoScreen } from './components/AIPhotoScreen';
@@ -61,6 +61,8 @@ const DEFAULT_PROFILE: UserProfile = {
 export default function App() {
   const [authReady, setAuthReady] = useState(false);
   const [isAuthenticated, setIsAuthenticated] = useState(false);
+  const [linkedProviders, setLinkedProviders] = useState<string[]>([]);
+  const [hasPassword, setHasPassword] = useState(true);
   const [currentScreen, setCurrentScreen] = useState<ScreenId>('dashboard');
   const [selectedDate, setSelectedDate] = useState<string>(DEFAULT_DAILY.date);
   const [daily, setDaily] = useState<DailyLogsResponse>(DEFAULT_DAILY);
@@ -101,20 +103,15 @@ export default function App() {
   }, [selectedDate, todayStr]);
 
   useEffect(() => {
-    const token = getAuthToken();
-    if (!token) {
-      setIsAuthenticated(false);
-      setAuthReady(true);
-      return;
-    }
     kryoApi
       .getMe()
       .then(res => {
         setProfile(res.user);
+        setLinkedProviders(res.providers || []);
+        setHasPassword(Boolean(res.hasPassword));
         setIsAuthenticated(true);
       })
       .catch(() => {
-        setAuthToken(null);
         setIsAuthenticated(false);
       })
       .finally(() => setAuthReady(true));
@@ -130,8 +127,17 @@ export default function App() {
 
   const handleLogout = async () => {
     await kryoApi.logout().catch(() => {});
-    setAuthToken(null);
     setIsAuthenticated(false);
+    setLinkedProviders([]);
+    setDaily(DEFAULT_DAILY);
+    setWeekDays([]);
+    setCurrentScreen('dashboard');
+  };
+
+  const handleLogoutAll = async () => {
+    await kryoApi.logoutAll().catch(() => {});
+    setIsAuthenticated(false);
+    setLinkedProviders([]);
     setDaily(DEFAULT_DAILY);
     setWeekDays([]);
     setCurrentScreen('dashboard');
@@ -320,8 +326,10 @@ export default function App() {
   if (!isAuthenticated) {
     return (
       <AuthScreen
-        onAuthenticated={user => {
-          setProfile(user);
+        onAuthenticated={session => {
+          setProfile(session.user);
+          setLinkedProviders(session.providers || []);
+          setHasPassword(Boolean(session.hasPassword));
           setIsAuthenticated(true);
         }}
       />
@@ -387,11 +395,15 @@ export default function App() {
             {currentScreen === 'profile' && (
               <ProfileScreen
                 profile={profile}
+                linkedProviders={linkedProviders}
+                hasPassword={hasPassword}
                 onProfileUpdated={updated => {
                   setProfile(updated);
                   refreshData(selectedDate).catch(() => {});
                 }}
+                onPasswordSet={() => setHasPassword(true)}
                 onLogout={handleLogout}
+                onLogoutAll={handleLogoutAll}
                 onToast={showToast}
               />
             )}

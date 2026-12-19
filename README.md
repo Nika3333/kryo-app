@@ -30,6 +30,19 @@ npm run dev
 - Uses built-in SQLite (`./data/kryo.db`) automatically when `DATABASE_URL` is unset.
 - To connect PostgreSQL or Supabase, set `DATABASE_URL` in `.env` (see `.env.example`).
 
+## Authentication & Security
+- Strict session-based authentication on all `/v1/*` data routes (no unauthenticated fallback).
+- Passwords hashed with `crypto.scryptSync` + per-user random salt and verified in constant time (with dummy scrypt check on unknown emails).
+- Session tokens stored SHA-256 hashed in the `sessions` table with 30-day expiry and delivered via `HttpOnly; SameSite=Lax` (+ `Secure` on HTTPS/production) cookies.
+- Security headers (`Content-Security-Policy`, `X-Content-Type-Options`, `X-Frame-Options: DENY`, `Strict-Transport-Security`, `Permissions-Policy`, `Referrer-Policy`), `X-Powered-By` disabled, origin-checked CORS + CSRF origin protection, IP rate limiting, per-email failed-login lockout, barcode format validation (`6–14` digits), and per-user isolation on meals, custom foods, recipes, coach chat, weight logs, and profile.
+
+### Multi-Provider OAuth Setup (Google, Apple, GitHub, Microsoft)
+Set `APP_URL` to your deployed origin (e.g. `https://kryo-app.onrender.com`) and configure any provider env vars in Render / `.env`:
+- **Google**: `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` → Callback: `<APP_URL>/v1/auth/oauth/google/callback`
+- **Apple**: `APPLE_CLIENT_ID`, `APPLE_CLIENT_SECRET` → Callback: `<APP_URL>/v1/auth/oauth/apple/callback`
+- **GitHub**: `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` → Callback: `<APP_URL>/v1/auth/oauth/github/callback`
+- **Microsoft**: `MICROSOFT_CLIENT_ID`, `MICROSOFT_CLIENT_SECRET` → Callback: `<APP_URL>/v1/auth/oauth/microsoft/callback`
+
 ## Production Build & Deployment
 ```bash
 npm run build

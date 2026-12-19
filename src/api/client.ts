@@ -4,43 +4,22 @@ import type {
   DailyLogsResponse,
   ExpenditureAnalytics,
   FoodItem,
+  OAuthProviderInfo,
   ParsedNaturalItem,
   UserProfile,
   VisionDetectedItem,
   WeeklyDaySummary
 } from '../types';
 
-const TOKEN_KEY = 'kryo_auth_token';
-
-export function getAuthToken(): string | null {
-  try {
-    return localStorage.getItem(TOKEN_KEY);
-  } catch {
-    return null;
-  }
-}
-
-export function setAuthToken(token: string | null) {
-  try {
-    if (token) {
-      localStorage.setItem(TOKEN_KEY, token);
-    } else {
-      localStorage.removeItem(TOKEN_KEY);
-    }
-  } catch {
-    // ignore storage errors
-  }
-}
-
 async function request<T>(url: string, options?: RequestInit): Promise<T> {
-  const token = getAuthToken();
+  const { headers, ...rest } = options || {};
   const res = await fetch(url, {
+    ...rest,
+    credentials: 'include',
     headers: {
       'Content-Type': 'application/json',
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      ...(options?.headers || {})
-    },
-    ...options
+      ...(headers || {})
+    }
   });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
@@ -49,16 +28,28 @@ async function request<T>(url: string, options?: RequestInit): Promise<T> {
   return data as T;
 }
 
+export interface AuthSessionResponse {
+  user: UserProfile;
+  providers: string[];
+  hasPassword: boolean;
+}
+
 export const kryoApi = {
+  getAuthProviders() {
+    return request<{ providers: OAuthProviderInfo[]; callbackBaseUrl: string }>(
+      '/v1/auth/providers'
+    );
+  },
+
   register(payload: { name: string; email: string; password: string }) {
-    return request<{ token: string; user: UserProfile }>('/v1/auth/register', {
+    return request<AuthSessionResponse>('/v1/auth/register', {
       method: 'POST',
       body: JSON.stringify(payload)
     });
   },
 
   login(payload: { email: string; password: string }) {
-    return request<{ token: string; user: UserProfile }>('/v1/auth/login', {
+    return request<AuthSessionResponse>('/v1/auth/login', {
       method: 'POST',
       body: JSON.stringify(payload)
     });
@@ -68,8 +59,19 @@ export const kryoApi = {
     return request<{ ok: boolean }>('/v1/auth/logout', { method: 'POST' });
   },
 
+  logoutAll() {
+    return request<{ ok: boolean }>('/v1/auth/logout-all', { method: 'POST' });
+  },
+
+  changePassword(payload: { currentPassword?: string; newPassword: string }) {
+    return request<{ ok: boolean; hasPassword: boolean }>('/v1/auth/password', {
+      method: 'PUT',
+      body: JSON.stringify(payload)
+    });
+  },
+
   getMe() {
-    return request<{ user: UserProfile }>('/v1/auth/me');
+    return request<AuthSessionResponse>('/v1/auth/me');
   },
   getDailyLogs(date?: string) {
     const qs = date ? `?date=${encodeURIComponent(date)}` : '';

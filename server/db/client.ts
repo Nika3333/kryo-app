@@ -218,14 +218,27 @@ async function initSchema(db: DbAdapter): Promise<void> {
     CREATE TABLE IF NOT EXISTS sessions (
       token TEXT PRIMARY KEY,
       user_id TEXT NOT NULL,
+      expires_at TEXT,
       created_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS user_identities (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL,
+      provider TEXT NOT NULL,
+      provider_user_id TEXT NOT NULL,
+      email TEXT,
+      created_at TEXT NOT NULL,
+      UNIQUE(provider, provider_user_id)
     );
   `);
 
   // Safe additive column migrations for existing databases
   for (const colSql of [
     'ALTER TABLE users ADD COLUMN email TEXT',
-    'ALTER TABLE users ADD COLUMN password_hash TEXT'
+    'ALTER TABLE users ADD COLUMN password_hash TEXT',
+    'ALTER TABLE sessions ADD COLUMN expires_at TEXT',
+    'ALTER TABLE foods ADD COLUMN user_id TEXT'
   ]) {
     try {
       await db.execRaw(colSql);

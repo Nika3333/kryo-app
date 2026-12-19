@@ -3,15 +3,66 @@ import path from 'node:path';
 import cors from 'cors';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import type { DbAdapter } from './db/client.js';
+import {
+  createRateLimiter,
+  csrfOriginCheck,
+  getAllowedOrigins,
+  securityHeaders
+} from './middleware/security.js';
 import { createV1Router } from './routes/v1.js';
 
 export function createApp(db: DbAdapter) {
   const app = express();
 
-  app.use(cors());
-  app.use(express.json({ limit: '10mb' }));
+  app.disable('x-powered-by');
+  app.set('trust proxy', 1);
 
-  app.use('/v1', createV1Router(db));
+  app.use(securityHeaders);
+
+  // Origin-checked CORS with credentials enabled for HttpOnly session cookies
+  const configuredOrigins = new Set(getAllowedOrigins());
+  app.use((req, res, next) => {
+    cors({
+      credentials: true,
+      origin: (origin, callback) => {
+        if (!origin) {
+          callback(null, true);
+          return;
+        }
+        const normalized = origin.replace(/\/+$/, '');
+        const host = req.headers.host;
+        const proto = req.secure || req.headers['x-forwarded-proto'] === 'https' ? 'https' : 'http';
+        const sameHost =
+          host &&
+          (normalized === `${proto}://${host}` ||
+            normalized === `https://${host}` ||
+            normalized === `http://${host}`);
+
+        if (sameHost || configuredOrigins.has(normalized)) {
+          callback(null, true);
+        } else {
+          callback(null, false);
+        }
+      }
+    })(req, res, next);
+  });
+
+  // Strict CSRF Origin verification on state-changing requests
+  app.use(csrfOriginCheck);
+
+  // Higher body limit ONLY on AI Vision photo upload route; tight cap elsewhere
+  app.use('/v1/vision/analyze-meal', express.json({ limit: '6mb' }));
+  app.use(express.json({ limit: '256kb' }));
+  app.use(express.urlencoded({ extended: false, limit: '64kb' }));
+
+  // General API rate limit
+  const apiLimiter = createRateLimiter({
+    windowMs: 60_000,
+    max: 200,
+    keyPrefix: 'api',
+    message: 'Too many requests. Please slow down and try again.'
+  });
+  app.use('/v1', apiLimiter, createV1Router(db));
 
   // Serve compiled Vite SPA in production when dist/client exists
   const clientDistDir = path.resolve(process.cwd(), 'dist', 'client');
@@ -36,10 +87,11 @@ export function createApp(db: DbAdapter) {
     });
   }
 
-  // Unified JSON error handler
+  // Unified JSON error handler (hide internal error details in production)
   app.use((err: Error, _req: Request, res: Response, _next: NextFunction) => {
     console.error('[KRYO API Error]', err);
-    res.status(500).json({ error: err.message || 'Internal Server Error' });
+    const isProd = process.env.NODE_ENV === 'production';
+    res.status(500).json({ error: isProd ? 'Internal Server Error' : err.message || 'Internal Server Error' });
   });
 
   return app;

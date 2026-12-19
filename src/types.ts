@@ -138,6 +138,13 @@ export interface ExpenditureAnalytics {
   };
 }
 
+export interface OAuthProviderInfo {
+  id: 'google' | 'apple' | 'github' | 'microsoft';
+  name: string;
+  configured: boolean;
+  envKeys: [string, string];
+}
+
 export interface UserProfile {
   id: string;
   name: string;

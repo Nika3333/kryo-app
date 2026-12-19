@@ -1,12 +1,38 @@
 import { randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
-import { Router, type Request } from 'express';
+import { Router, type NextFunction, type Request, type Response } from 'express';
 import type { DbAdapter } from '../db/client.js';
-import { DEFAULT_LOG_DATE, DEFAULT_USER_ID } from '../db/seed.js';
+import { DEFAULT_LOG_DATE } from '../db/seed.js';
+import {
+  OAUTH_STATE_COOKIE_NAME,
+  SESSION_COOKIE_NAME,
+  checkAccountLockout,
+  clampNum,
+  clearFailedLogins,
+  clearSessionCookie,
+  createRateLimiter,
+  isSecureRequest,
+  parseCookies,
+  recordFailedLogin,
+  sanitizeText,
+  setSessionCookie,
+  sha256Hex,
+  validatePasswordStrength
+} from '../middleware/security.js';
 import {
   analyzeMealVision,
   generateCoachReply,
   parseNaturalMealDescription
 } from '../services/aiParser.js';
+import {
+  buildAuthorizeUrl,
+  consumeOAuthState,
+  createOAuthState,
+  exchangeOAuthCode,
+  getAppBaseUrl,
+  isValidProvider,
+  listOAuthProviders,
+  type OAuthProviderId
+} from '../services/oauth.js';
 
 function hashPassword(password: string): string {
   const salt = randomBytes(16).toString('hex');
@@ -14,45 +40,101 @@ function hashPassword(password: string): string {
   return `${salt}:${derived}`;
 }
 
+// Precomputed once so login always executes scrypt even for nonexistent emails
+const DUMMY_PASSWORD_HASH = hashPassword('kryo-dummy-constant-time-check-99');
+
 function verifyPassword(password: string, storedHash: string | null | undefined): boolean {
-  if (!storedHash || !storedHash.includes(':')) return false;
-  const [salt, keyHex] = storedHash.split(':');
+  const target = storedHash && storedHash.includes(':') ? storedHash : DUMMY_PASSWORD_HASH;
+  const [salt, keyHex] = target.split(':');
   if (!salt || !keyHex) return false;
   const derived = scryptSync(password, salt, 64);
   const storedBuf = Buffer.from(keyHex, 'hex');
   if (derived.length !== storedBuf.length) return false;
-  return timingSafeEqual(derived, storedBuf);
+  const matches = timingSafeEqual(derived, storedBuf);
+  return Boolean(storedHash && storedHash.includes(':') && matches);
 }
 
-function extractBearerToken(req: Request): string | null {
+function extractRawToken(req: Request): string | null {
+  const cookies = parseCookies(req.headers.cookie);
+  if (cookies[SESSION_COOKIE_NAME]) {
+    return cookies[SESSION_COOKIE_NAME];
+  }
   const header = req.headers.authorization;
-  if (!header || !header.startsWith('Bearer ')) return null;
-  const token = header.slice(7).trim();
-  return token || null;
+  if (header && header.startsWith('Bearer ')) {
+    const token = header.slice(7).trim();
+    return token || null;
+  }
+  return null;
 }
 
-async function getAuthenticatedUserId(req: Request, db: DbAdapter): Promise<string | null> {
-  const token = extractBearerToken(req);
-  if (!token) return null;
-  const row = await db.queryOne<{ user_id: string }>('SELECT user_id FROM sessions WHERE token = $1', [
-    token
-  ]);
-  return row?.user_id ?? null;
-}
+async function resolveSession(
+  req: Request,
+  db: DbAdapter
+): Promise<{ userId: string; tokenHash: string } | null> {
+  const rawToken = extractRawToken(req);
+  if (!rawToken) return null;
 
-async function getRequestUserId(req: Request, db: DbAdapter): Promise<string> {
-  const authId = await getAuthenticatedUserId(req, db);
-  return authId ?? DEFAULT_USER_ID;
+  const tokenHash = sha256Hex(rawToken);
+  const row = await db.queryOne<{ user_id: string; expires_at: string | null }>(
+    'SELECT user_id, expires_at FROM sessions WHERE token = $1',
+    [tokenHash]
+  );
+  if (!row) return null;
+
+  if (row.expires_at && Date.parse(row.expires_at) <= Date.now()) {
+    await db.execute('DELETE FROM sessions WHERE token = $1', [tokenHash]);
+    return null;
+  }
+
+  return { userId: row.user_id, tokenHash };
 }
 
 async function createSession(db: DbAdapter, userId: string): Promise<string> {
-  const token = randomBytes(32).toString('hex');
-  await db.execute('INSERT INTO sessions (token, user_id, created_at) VALUES ($1,$2,$3)', [
-    token,
-    userId,
-    new Date().toISOString()
-  ]);
-  return token;
+  const rawToken = randomBytes(32).toString('hex');
+  const tokenHash = sha256Hex(rawToken);
+  const now = new Date();
+  const expiresAt = new Date(now.getTime() + 30 * 86400_000).toISOString();
+  await db.execute(
+    'INSERT INTO sessions (token, user_id, expires_at, created_at) VALUES ($1,$2,$3,$4)',
+    [tokenHash, userId, expiresAt, now.toISOString()]
+  );
+  return rawToken;
+}
+
+function setOAuthStateCookie(
+  req: Request,
+  res: Response,
+  state: string,
+  provider: OAuthProviderId
+): void {
+  const secure = isSecureRequest(req);
+  const parts = [
+    `${OAUTH_STATE_COOKIE_NAME}=${encodeURIComponent(state)}`,
+    'HttpOnly',
+    'Path=/',
+    'Max-Age=600'
+  ];
+  if (provider === 'apple' && secure) {
+    parts.push('SameSite=None', 'Secure');
+  } else {
+    parts.push('SameSite=Lax');
+    if (secure) parts.push('Secure');
+  }
+  res.append('Set-Cookie', parts.join('; '));
+}
+
+function clearOAuthStateCookie(req: Request, res: Response): void {
+  const parts = [
+    `${OAUTH_STATE_COOKIE_NAME}=`,
+    'HttpOnly',
+    'Path=/',
+    'SameSite=Lax',
+    'Max-Age=0'
+  ];
+  if (isSecureRequest(req)) {
+    parts.push('Secure');
+  }
+  res.append('Set-Cookie', parts.join('; '));
 }
 
 interface UserRow {
@@ -114,6 +196,7 @@ interface FoodRow {
   nutri_grade: string | null;
   sugar: number | null;
   sodium: number | null;
+  user_id?: string | null;
 }
 
 function formatUserProfile(u: UserRow) {
@@ -237,33 +320,70 @@ async function buildDailySummary(db: DbAdapter, userId: string, date: string) {
   };
 }
 
+function getSafeDateParam(raw: unknown): string {
+  if (typeof raw === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(raw)) {
+    return raw;
+  }
+  return DEFAULT_LOG_DATE;
+}
+
 export function createV1Router(db: DbAdapter): Router {
   const router = Router();
 
-  // Healthcheck
+  const authLimiter = createRateLimiter({
+    windowMs: 15 * 60_000,
+    max: 20,
+    keyPrefix: 'auth',
+    message: 'Too many authentication attempts. Please wait 15 minutes.'
+  });
+
+  const requireAuth = async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const session = await resolveSession(req, db);
+      if (!session) {
+        res.status(401).json({ error: 'Authentication required' });
+        return;
+      }
+      res.locals.userId = session.userId;
+      res.locals.sessionTokenHash = session.tokenHash;
+      next();
+    } catch (err) {
+      next(err);
+    }
+  };
+
+  // Healthcheck (public)
   router.get('/health', async (_req, res) => {
     res.json({ ok: true, service: 'kryo-api', dialect: db.dialect, timestamp: new Date().toISOString() });
   });
 
   // -------------------------------------------------------------------------
-  // 0. Authentication (/v1/auth/*) — Real multi-user accounts & sessions
+  // 0. Public Authentication Endpoints (/v1/auth/*)
   // -------------------------------------------------------------------------
-  router.post('/auth/register', async (req, res, next) => {
+  router.get('/auth/providers', (req, res) => {
+    res.json({
+      providers: listOAuthProviders(),
+      callbackBaseUrl: `${getAppBaseUrl(req)}/v1/auth/oauth`
+    });
+  });
+
+  router.post('/auth/register', authLimiter, async (req, res, next) => {
     try {
-      const name = String(req.body?.name || '').trim();
-      const email = String(req.body?.email || '').trim().toLowerCase();
-      const password = String(req.body?.password || '');
+      const name = sanitizeText(req.body?.name, 80);
+      const email = sanitizeText(req.body?.email, 160).toLowerCase();
+      const password = String(req.body?.password ?? '');
 
       if (!name) {
         res.status(400).json({ error: 'Name is required' });
         return;
       }
-      if (!email || !email.includes('@')) {
-        res.status(400).json({ error: 'Valid email is required' });
+      if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+        res.status(400).json({ error: 'Valid email address is required' });
         return;
       }
-      if (password.length < 6) {
-        res.status(400).json({ error: 'Password must be at least 6 characters' });
+      const pwErr = validatePasswordStrength(password);
+      if (pwErr) {
+        res.status(400).json({ error: pwErr });
         return;
       }
 
@@ -276,8 +396,8 @@ export function createV1Router(db: DbAdapter): Router {
         return;
       }
 
-      const id = `u_${Date.now()}_${randomBytes(4).toString('hex')}`;
-      const handleBase = email.split('@')[0].replace(/[^a-z0-9]/gi, '').toLowerCase() || 'user';
+      const id = `u_${Date.now()}_${randomBytes(6).toString('hex')}`;
+      const handleBase = email.split('@')[0].replace(/[^a-z0-9]/gi, '').toLowerCase().slice(0, 24) || 'user';
       const handle = `@${handleBase}`;
       const now = new Date().toISOString();
       const passwordHash = hashPassword(password);
@@ -312,20 +432,35 @@ export function createV1Router(db: DbAdapter): Router {
       );
 
       const token = await createSession(db, id);
+      setSessionCookie(req, res, token);
       const userRow = await db.queryOne<UserRow>('SELECT * FROM users WHERE id = $1', [id]);
-      res.status(201).json({ token, user: userRow ? formatUserProfile(userRow) : null });
+      res.status(201).json({
+        token,
+        user: userRow ? formatUserProfile(userRow) : null,
+        providers: [],
+        hasPassword: true
+      });
     } catch (err) {
       next(err);
     }
   });
 
-  router.post('/auth/login', async (req, res, next) => {
+  router.post('/auth/login', authLimiter, async (req, res, next) => {
     try {
-      const email = String(req.body?.email || '').trim().toLowerCase();
-      const password = String(req.body?.password || '');
+      const email = sanitizeText(req.body?.email, 160).toLowerCase();
+      const password = String(req.body?.password ?? '');
 
       if (!email || !password) {
         res.status(400).json({ error: 'Email and password are required' });
+        return;
+      }
+
+      const lockout = checkAccountLockout(email);
+      if (lockout.locked) {
+        res.setHeader('Retry-After', String(lockout.retrySeconds));
+        res.status(429).json({
+          error: `Account temporarily locked after failed attempts. Try again in ${Math.ceil(lockout.retrySeconds / 60)} min.`
+        });
         return;
       }
 
@@ -333,13 +468,26 @@ export function createV1Router(db: DbAdapter): Router {
         'SELECT * FROM users WHERE LOWER(email) = LOWER($1)',
         [email]
       );
-      if (!userRow || !verifyPassword(password, userRow.password_hash)) {
+      const passwordOk = verifyPassword(password, userRow?.password_hash);
+      if (!userRow || !passwordOk) {
+        recordFailedLogin(email);
         res.status(401).json({ error: 'Invalid email or password' });
         return;
       }
 
+      clearFailedLogins(email);
       const token = await createSession(db, userRow.id);
-      res.json({ token, user: formatUserProfile(userRow) });
+      setSessionCookie(req, res, token);
+      const identities = await db.query<{ provider: string }>(
+        'SELECT provider FROM user_identities WHERE user_id = $1',
+        [userRow.id]
+      );
+      res.json({
+        token,
+        user: formatUserProfile(userRow),
+        providers: identities.map(i => i.provider),
+        hasPassword: Boolean(userRow.password_hash)
+      });
     } catch (err) {
       next(err);
     }
@@ -347,41 +495,260 @@ export function createV1Router(db: DbAdapter): Router {
 
   router.post('/auth/logout', async (req, res, next) => {
     try {
-      const token = extractBearerToken(req);
-      if (token) {
-        await db.execute('DELETE FROM sessions WHERE token = $1', [token]);
+      const session = await resolveSession(req, db);
+      if (session) {
+        await db.execute('DELETE FROM sessions WHERE token = $1', [session.tokenHash]);
       }
+      clearSessionCookie(req, res);
       res.json({ ok: true });
     } catch (err) {
       next(err);
     }
   });
 
-  router.get('/auth/me', async (req, res, next) => {
-    try {
-      const userId = await getAuthenticatedUserId(req, db);
-      if (!userId) {
-        res.status(401).json({ error: 'Not authenticated' });
-        return;
+  // Start OAuth 2.0 / OIDC login flow (Google, Apple, GitHub, Microsoft)
+  router.get('/auth/oauth/:provider', authLimiter, (req, res) => {
+    const provider = String(req.params.provider || '').toLowerCase();
+    if (!isValidProvider(provider)) {
+      res.status(404).json({ error: 'Unknown sign-in provider' });
+      return;
+    }
+
+    const { state, challenge } = createOAuthState(provider);
+    const url = buildAuthorizeUrl(provider, req, state, challenge);
+    if (!url) {
+      const msg = `${provider.charAt(0).toUpperCase() + provider.slice(1)} sign-in is not configured on this server yet.`;
+      if (req.headers.accept?.includes('application/json')) {
+        res.status(503).json({ error: msg });
+      } else {
+        res.redirect(`/?auth_error=${encodeURIComponent(msg)}`);
       }
+      return;
+    }
+
+    setOAuthStateCookie(req, res, state, provider);
+    res.redirect(url);
+  });
+
+  async function handleOAuthCallback(req: Request, res: Response, providerOverride?: string) {
+    const provider = String(providerOverride || req.params.provider || '').toLowerCase();
+    if (!isValidProvider(provider)) {
+      res.redirect('/?auth_error=' + encodeURIComponent('Unknown sign-in provider'));
+      return;
+    }
+
+    const source = req.method === 'POST' ? req.body ?? {} : req.query;
+    const errorParam = typeof source.error === 'string' ? source.error : '';
+    if (errorParam) {
+      clearOAuthStateCookie(req, res);
+      res.redirect('/?auth_error=' + encodeURIComponent(`Sign-in canceled (${errorParam})`));
+      return;
+    }
+
+    const code = typeof source.code === 'string' ? source.code : '';
+    const state = typeof source.state === 'string' ? source.state : '';
+    const cookies = parseCookies(req.headers.cookie);
+    const stateCookie = cookies[OAUTH_STATE_COOKIE_NAME];
+    clearOAuthStateCookie(req, res);
+
+    // Apple form_post may omit SameSite=Lax cookie on HTTP; always enforce one-time server state match
+    const cookieMatches = provider === 'apple' && !stateCookie ? true : stateCookie === state;
+    const pending = state && cookieMatches ? consumeOAuthState(state, provider) : null;
+    if (!code || !pending) {
+      res.redirect('/?auth_error=' + encodeURIComponent('Invalid or expired sign-in state. Please try again.'));
+      return;
+    }
+
+    try {
+      const oauthProfile = await exchangeOAuthCode(provider, req, code, pending.verifier);
+
+      // 1. Existing linked identity?
+      const existingIdentity = await db.queryOne<{ user_id: string }>(
+        'SELECT user_id FROM user_identities WHERE provider = $1 AND provider_user_id = $2',
+        [oauthProfile.provider, oauthProfile.providerUserId]
+      );
+
+      let userId: string | null = existingIdentity?.user_id ?? null;
+
+      // 2. Link to existing account ONLY when email is verified by provider
+      if (!userId && oauthProfile.emailVerified) {
+        const existingUser = await db.queryOne<{ id: string }>(
+          'SELECT id FROM users WHERE LOWER(email) = LOWER($1)',
+          [oauthProfile.email]
+        );
+        if (existingUser) {
+          userId = existingUser.id;
+          await db.execute(
+            `INSERT INTO user_identities (id, user_id, provider, provider_user_id, email, created_at)
+             VALUES ($1,$2,$3,$4,$5,$6)`,
+            [
+              `id_${Date.now()}_${randomBytes(4).toString('hex')}`,
+              userId,
+              oauthProfile.provider,
+              oauthProfile.providerUserId,
+              oauthProfile.email,
+              new Date().toISOString()
+            ]
+          );
+        }
+      }
+
+      // 3. Otherwise create a brand-new isolated user account
+      if (!userId) {
+        userId = `u_${Date.now()}_${randomBytes(6).toString('hex')}`;
+        const handleBase =
+          oauthProfile.email.split('@')[0].replace(/[^a-z0-9]/gi, '').toLowerCase().slice(0, 24) || 'user';
+        const now = new Date().toISOString();
+
+        await db.execute(
+          `INSERT INTO users (
+            id, name, handle, email, password_hash, age, height_cm, weight_kg, target_weight_kg,
+            activity_level, goal_strategy, units, apple_health_sync,
+            target_kcal, target_protein, target_carbs, target_fat, tdee_kcal, updated_at
+          ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19)`,
+          [
+            userId,
+            sanitizeText(oauthProfile.name, 80) || handleBase,
+            `@${handleBase}`,
+            oauthProfile.email,
+            '',
+            25,
+            175,
+            75,
+            72,
+            'Moderately Active (4-5x/wk)',
+            'Cut (-0.5 kg/wk)',
+            'Metric (kg / g)',
+            0,
+            2050,
+            150,
+            210,
+            65,
+            2400,
+            now
+          ]
+        );
+
+        await db.execute(
+          `INSERT INTO user_identities (id, user_id, provider, provider_user_id, email, created_at)
+           VALUES ($1,$2,$3,$4,$5,$6)`,
+          [
+            `id_${Date.now()}_${randomBytes(4).toString('hex')}`,
+            userId,
+            oauthProfile.provider,
+            oauthProfile.providerUserId,
+            oauthProfile.email,
+            now
+          ]
+        );
+      }
+
+      const token = await createSession(db, userId);
+      setSessionCookie(req, res, token);
+      res.redirect('/');
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'OAuth sign-in failed';
+      res.redirect('/?auth_error=' + encodeURIComponent(msg));
+    }
+  }
+
+  router.get('/auth/oauth/:provider/callback', (req, res) => handleOAuthCallback(req, res));
+  router.post('/auth/oauth/apple/callback', (req, res) =>
+    handleOAuthCallback(req, res, 'apple')
+  );
+
+  // -------------------------------------------------------------------------
+  // Strict authentication boundary — everything below requires a valid session
+  // -------------------------------------------------------------------------
+  router.use(requireAuth);
+
+  // Protected account endpoints
+  router.get('/auth/me', async (_req, res, next) => {
+    try {
+      const userId = String(res.locals.userId);
       const userRow = await db.queryOne<UserRow>('SELECT * FROM users WHERE id = $1', [userId]);
       if (!userRow) {
         res.status(401).json({ error: 'Session user not found' });
         return;
       }
-      res.json({ user: formatUserProfile(userRow) });
+      const identities = await db.query<{ provider: string }>(
+        'SELECT provider FROM user_identities WHERE user_id = $1',
+        [userId]
+      );
+      res.json({
+        user: formatUserProfile(userRow),
+        providers: identities.map(i => i.provider),
+        hasPassword: Boolean(userRow.password_hash)
+      });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.post('/auth/logout-all', async (req, res, next) => {
+    try {
+      const userId = String(res.locals.userId);
+      await db.execute('DELETE FROM sessions WHERE user_id = $1', [userId]);
+      clearSessionCookie(req, res);
+      res.json({ ok: true });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.put('/auth/password', async (req, res, next) => {
+    try {
+      const userId = String(res.locals.userId);
+      const currentTokenHash = String(res.locals.sessionTokenHash);
+      const currentPassword = String(req.body?.currentPassword ?? '');
+      const newPassword = String(req.body?.newPassword ?? '');
+
+      const pwErr = validatePasswordStrength(newPassword);
+      if (pwErr) {
+        res.status(400).json({ error: pwErr });
+        return;
+      }
+
+      const userRow = await db.queryOne<UserRow>('SELECT * FROM users WHERE id = $1', [userId]);
+      if (!userRow) {
+        res.status(404).json({ error: 'User not found' });
+        return;
+      }
+
+      if (userRow.password_hash) {
+        if (!currentPassword || !verifyPassword(currentPassword, userRow.password_hash)) {
+          res.status(401).json({ error: 'Current password is incorrect' });
+          return;
+        }
+      }
+
+      const nextHash = hashPassword(newPassword);
+      const now = new Date().toISOString();
+      await db.execute('UPDATE users SET password_hash = $1, updated_at = $2 WHERE id = $3', [
+        nextHash,
+        now,
+        userId
+      ]);
+
+      // Revoke every other device session on password change
+      await db.execute('DELETE FROM sessions WHERE user_id = $1 AND token != $2', [
+        userId,
+        currentTokenHash
+      ]);
+
+      res.json({ ok: true, hasPassword: true });
     } catch (err) {
       next(err);
     }
   });
 
   // -------------------------------------------------------------------------
-  // 1. GET /v1/logs/daily (+ POST / DELETE for full persistence)
+  // 1. GET /v1/logs/daily (+ week, POST, DELETE)
   // -------------------------------------------------------------------------
   router.get('/logs/daily', async (req, res, next) => {
     try {
-      const userId = await getRequestUserId(req, db);
-      const date = typeof req.query.date === 'string' && req.query.date ? req.query.date : DEFAULT_LOG_DATE;
+      const userId = String(res.locals.userId);
+      const date = getSafeDateParam(req.query.date);
       const summary = await buildDailySummary(db, userId, date);
       res.json(summary);
     } catch (err) {
@@ -389,14 +756,10 @@ export function createV1Router(db: DbAdapter): Router {
     }
   });
 
-  // 7-day rolling summary for Home mini date rings
   router.get('/logs/week', async (req, res, next) => {
     try {
-      const userId = await getRequestUserId(req, db);
-      const endDateStr =
-        typeof req.query.endDate === 'string' && req.query.endDate
-          ? req.query.endDate
-          : DEFAULT_LOG_DATE;
+      const userId = String(res.locals.userId);
+      const endDateStr = getSafeDateParam(req.query.endDate);
       const days = Math.min(14, Math.max(3, Number(req.query.days) || 7));
       const user = await db.queryOne<UserRow>('SELECT target_kcal FROM users WHERE id = $1', [
         userId
@@ -449,14 +812,14 @@ export function createV1Router(db: DbAdapter): Router {
 
   router.post('/logs/daily', async (req, res, next) => {
     try {
-      const userId = await getRequestUserId(req, db);
+      const userId = String(res.locals.userId);
       const body = req.body ?? {};
-      const date = typeof body.logDate === 'string' && body.logDate ? body.logDate : DEFAULT_LOG_DATE;
+      const date = getSafeDateParam(body.logDate);
       const now = new Date();
       const defaultTime = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
-      const id = `m_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+      const id = `m_${Date.now()}_${randomBytes(3).toString('hex')}`;
 
-      const name = String(body.name || '').trim();
+      const name = sanitizeText(body.name, 120);
       if (!name) {
         res.status(400).json({ error: 'Meal name is required' });
         return;
@@ -471,16 +834,16 @@ export function createV1Router(db: DbAdapter): Router {
           id,
           userId,
           date,
-          String(body.time || defaultTime),
-          String(body.mealType || 'Meal'),
+          sanitizeText(body.time || defaultTime, 10),
+          sanitizeText(body.mealType || 'Meal', 30),
           name,
-          String(body.art || 'ph-bowl-food'),
-          String(body.source || 'VERIFIED DB'),
-          Number(body.grams ?? 100),
-          Math.round(Number(body.kcal ?? 0)),
-          Math.round(Number(body.p ?? body.protein ?? 0) * 10) / 10,
-          Math.round(Number(body.c ?? body.carbs ?? 0) * 10) / 10,
-          Math.round(Number(body.f ?? body.fat ?? 0) * 10) / 10,
+          sanitizeText(body.art || 'ph-bowl-food', 40),
+          sanitizeText(body.source || 'VERIFIED DB', 30),
+          clampNum(body.grams, 0, 10000, 100),
+          Math.round(clampNum(body.kcal, 0, 20000, 0)),
+          Math.round(clampNum(body.p ?? body.protein, 0, 1000, 0) * 10) / 10,
+          Math.round(clampNum(body.c ?? body.carbs, 0, 2000, 0) * 10) / 10,
+          Math.round(clampNum(body.f ?? body.fat, 0, 1000, 0) * 10) / 10,
           now.toISOString()
         ]
       );
@@ -494,10 +857,10 @@ export function createV1Router(db: DbAdapter): Router {
 
   router.delete('/logs/daily/:id', async (req, res, next) => {
     try {
-      const userId = await getRequestUserId(req, db);
-      const date = typeof req.query.date === 'string' && req.query.date ? req.query.date : DEFAULT_LOG_DATE;
+      const userId = String(res.locals.userId);
+      const date = getSafeDateParam(req.query.date);
       await db.execute('DELETE FROM meal_logs WHERE id = $1 AND user_id = $2', [
-        req.params.id,
+        sanitizeText(req.params.id, 80),
         userId
       ]);
       const summary = await buildDailySummary(db, userId, date);
@@ -513,7 +876,11 @@ export function createV1Router(db: DbAdapter): Router {
   router.post('/vision/analyze-meal', async (req, res, next) => {
     try {
       const { imageBase64, filename, preset } = req.body ?? {};
-      const analysis = await analyzeMealVision({ imageBase64, filename, preset });
+      const analysis = await analyzeMealVision({
+        imageBase64: typeof imageBase64 === 'string' ? imageBase64 : undefined,
+        filename: sanitizeText(filename, 120),
+        preset: sanitizeText(preset, 40)
+      });
       res.json(analysis);
     } catch (err) {
       next(err);
@@ -521,11 +888,16 @@ export function createV1Router(db: DbAdapter): Router {
   });
 
   // -------------------------------------------------------------------------
-  // 3. GET /v1/foods/barcode/:upc
+  // 3. GET /v1/foods/barcode/:upc (strict numeric UPC validation against SSRF)
   // -------------------------------------------------------------------------
   router.get('/foods/barcode/:upc', async (req, res, next) => {
     try {
       const upc = String(req.params.upc || '').trim();
+      if (!/^\d{6,14}$/.test(upc)) {
+        res.status(400).json({ error: 'Invalid barcode format. Enter 6 to 14 digits.' });
+        return;
+      }
+
       const row = await db.queryOne<FoodRow>('SELECT * FROM foods WHERE upc = $1', [upc]);
       if (row) {
         const formatted = formatFood(row);
@@ -569,24 +941,24 @@ export function createV1Router(db: DbAdapter): Router {
           const p = offData.product;
           if (offData.status === 1 && p?.product_name) {
             const n = p.nutriments || {};
-            const servingGrams = Math.round(Number(p.serving_quantity) || 100);
-            const kcal100 = Number(n['energy-kcal_100g'] ?? n['energy-kcal'] ?? 0);
-            const p100 = Number(n.proteins_100g ?? n.proteins ?? 0);
-            const c100 = Number(n.carbohydrates_100g ?? n.carbohydrates ?? 0);
-            const f100 = Number(n.fat_100g ?? n.fat ?? 0);
-            const fiber100 = Number(n.fiber_100g ?? n.fiber ?? 0);
-            const sugar100 = Number(n.sugars_100g ?? n.sugars ?? 0);
-            const sodium100 = Number(n.sodium_100g ?? 0) * 1000;
+            const servingGrams = Math.round(clampNum(p.serving_quantity, 1, 5000, 100));
+            const kcal100 = clampNum(n['energy-kcal_100g'] ?? n['energy-kcal'], 0, 1200, 0);
+            const p100 = clampNum(n.proteins_100g ?? n.proteins, 0, 100, 0);
+            const c100 = clampNum(n.carbohydrates_100g ?? n.carbohydrates, 0, 100, 0);
+            const f100 = clampNum(n.fat_100g ?? n.fat, 0, 100, 0);
+            const fiber100 = clampNum(n.fiber_100g ?? n.fiber, 0, 100, 0);
+            const sugar100 = clampNum(n.sugars_100g ?? n.sugars, 0, 100, 0);
+            const sodium100 = clampNum(n.sodium_100g, 0, 100, 0) * 1000;
             const factor = servingGrams / 100;
             const nutriGrade = String(p.nutriscore_grade || 'B').toUpperCase().slice(0, 1);
 
             const newFood = {
               id: `bc_${upc}`,
-              name: p.product_name.trim(),
+              name: sanitizeText(p.product_name, 120),
               art: 'ph-package',
-              brand: (p.brands || 'OPEN FOOD FACTS').split(',')[0].trim().toUpperCase(),
+              brand: sanitizeText((p.brands || 'OPEN FOOD FACTS').split(',')[0].toUpperCase(), 60),
               category: 'Verified DB',
-              serving: p.serving_size || `${servingGrams}g`,
+              serving: sanitizeText(p.serving_size || `${servingGrams}g`, 40),
               servingGrams,
               kcal: Math.round(kcal100 * factor),
               p: Math.round(p100 * factor * 10) / 10,
@@ -598,35 +970,37 @@ export function createV1Router(db: DbAdapter): Router {
               nutriGrade
             };
 
-            await db.execute(
-              `INSERT INTO foods (
-                id, name, art, brand, category, serving, serving_grams,
-                kcal, protein, carbs, fat, fiber, potassium, iron, verified,
-                upc, nutri_grade, sugar, sodium, created_at
-              ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20)`,
-              [
-                newFood.id,
-                newFood.name,
-                newFood.art,
-                newFood.brand,
-                newFood.category,
-                newFood.serving,
-                newFood.servingGrams,
-                newFood.kcal,
-                newFood.p,
-                newFood.c,
-                newFood.f,
-                newFood.fiber,
-                0,
-                0,
-                1,
-                upc,
-                newFood.nutriGrade,
-                newFood.sugar,
-                newFood.sodium,
-                new Date().toISOString()
-              ]
-            ).catch(() => {});
+            await db
+              .execute(
+                `INSERT INTO foods (
+                  id, name, art, brand, category, serving, serving_grams,
+                  kcal, protein, carbs, fat, fiber, potassium, iron, verified,
+                  upc, nutri_grade, sugar, sodium, created_at
+                ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20)`,
+                [
+                  newFood.id,
+                  newFood.name,
+                  newFood.art,
+                  newFood.brand,
+                  newFood.category,
+                  newFood.serving,
+                  newFood.servingGrams,
+                  newFood.kcal,
+                  newFood.p,
+                  newFood.c,
+                  newFood.f,
+                  newFood.fiber,
+                  0,
+                  0,
+                  1,
+                  upc,
+                  newFood.nutriGrade,
+                  newFood.sugar,
+                  newFood.sodium,
+                  new Date().toISOString()
+                ]
+              )
+              .catch(() => {});
 
             res.json({
               upc,
@@ -648,12 +1022,11 @@ export function createV1Router(db: DbAdapter): Router {
           }
         }
       } catch {
-        // Offline or OpenFoodFacts timeout — fall through to 404 with sample UPCs
+        // Offline or OpenFoodFacts timeout — fall through to 404
       }
 
-      // Return all seeded sample UPCs in error hint for easy testing
       const samples = await db.query<{ upc: string; name: string }>(
-        'SELECT upc, name FROM foods WHERE upc IS NOT NULL'
+        'SELECT upc, name FROM foods WHERE upc IS NOT NULL LIMIT 10'
       );
       res.status(404).json({
         error: `No product found for UPC ${upc}`,
@@ -666,21 +1039,21 @@ export function createV1Router(db: DbAdapter): Router {
   });
 
   // -------------------------------------------------------------------------
-  // 4. GET /v1/foods/search
+  // 4. GET /v1/foods/search (user-scoped Custom foods)
   // -------------------------------------------------------------------------
   router.get('/foods/search', async (req, res, next) => {
     try {
-      const q = typeof req.query.q === 'string' ? req.query.q.trim() : '';
-      const tab = typeof req.query.tab === 'string' ? req.query.tab.trim() : 'All';
+      const userId = String(res.locals.userId);
+      const q = sanitizeText(req.query.q, 100);
+      const tab = sanitizeText(req.query.tab || 'All', 30);
 
       const countRow = await db.queryOne<{ cnt: number | string }>(
         'SELECT COUNT(*) AS cnt FROM foods WHERE verified = 1'
       );
       const verifiedCount = Number(countRow?.cnt ?? 0);
 
-      // Recent tab reflects ONLY meals the user has actually logged
+      // Recent tab reflects ONLY meals the authenticated user has actually logged
       if (tab === 'Recent') {
-        const userId = await getRequestUserId(req, db);
         const recentRows = await db.query<MealRow>(
           `SELECT * FROM meal_logs
            WHERE user_id = $1
@@ -735,8 +1108,11 @@ export function createV1Router(db: DbAdapter): Router {
       if (tab === 'Verified DB') {
         conditions.push('verified = 1');
       } else if (tab === 'Custom') {
-        params.push(tab);
-        conditions.push(`category = $${params.length}`);
+        params.push(userId);
+        conditions.push(`category = 'Custom' AND user_id = $${params.length}`);
+      } else {
+        params.push(userId);
+        conditions.push(`(user_id IS NULL OR user_id = $${params.length})`);
       }
 
       if (q) {
@@ -763,46 +1139,48 @@ export function createV1Router(db: DbAdapter): Router {
     }
   });
 
-  // Create custom food item directly in DB
+  // Create custom food item scoped strictly to the authenticated user
   router.post('/foods', async (req, res, next) => {
     try {
+      const userId = String(res.locals.userId);
       const b = req.body ?? {};
-      const name = String(b.name || '').trim();
+      const name = sanitizeText(b.name, 120);
       if (!name) {
         res.status(400).json({ error: 'Food name is required' });
         return;
       }
 
-      const id = `f_custom_${Date.now()}`;
-      const servingGrams = Math.max(1, Number(b.servingGrams || 100));
+      const id = `f_custom_${Date.now()}_${randomBytes(3).toString('hex')}`;
+      const servingGrams = Math.round(clampNum(b.servingGrams, 1, 5000, 100));
       const now = new Date().toISOString();
 
       await db.execute(
         `INSERT INTO foods (
           id, name, art, brand, category, serving, serving_grams,
           kcal, protein, carbs, fat, fiber, potassium, iron, verified,
-          upc, nutri_grade, sugar, sodium, created_at
-        ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20)`,
+          upc, nutri_grade, sugar, sodium, user_id, created_at
+        ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21)`,
         [
           id,
           name,
-          String(b.art || 'ph-bowl-food'),
-          String(b.brand || 'Custom Entry'),
+          sanitizeText(b.art || 'ph-bowl-food', 40),
+          sanitizeText(b.brand || 'Custom Entry', 60),
           'Custom',
-          String(b.serving || `${servingGrams}g`),
+          sanitizeText(b.serving || `${servingGrams}g`, 40),
           servingGrams,
-          Math.round(Number(b.kcal || 0)),
-          Math.round(Number(b.p || 0) * 10) / 10,
-          Math.round(Number(b.c || 0) * 10) / 10,
-          Math.round(Number(b.f || 0) * 10) / 10,
-          Math.round(Number(b.fiber || 0) * 10) / 10,
-          Math.round(Number(b.potassium || 0)),
-          Math.round(Number(b.iron || 0) * 10) / 10,
+          Math.round(clampNum(b.kcal, 0, 15000, 0)),
+          Math.round(clampNum(b.p, 0, 1000, 0) * 10) / 10,
+          Math.round(clampNum(b.c, 0, 2000, 0) * 10) / 10,
+          Math.round(clampNum(b.f, 0, 1000, 0) * 10) / 10,
+          Math.round(clampNum(b.fiber, 0, 500, 0) * 10) / 10,
+          Math.round(clampNum(b.potassium, 0, 20000, 0)),
+          Math.round(clampNum(b.iron, 0, 500, 0) * 10) / 10,
           0,
           null,
           'B',
           0,
           0,
+          userId,
           now
         ]
       );
@@ -814,10 +1192,10 @@ export function createV1Router(db: DbAdapter): Router {
     }
   });
 
-  // Custom meal recipes
-  router.get('/foods/custom-meals', async (req, res, next) => {
+  // Custom meal recipes (per-user)
+  router.get('/foods/custom-meals', async (_req, res, next) => {
     try {
-      const userId = await getRequestUserId(req, db);
+      const userId = String(res.locals.userId);
       const rows = await db.query<Record<string, unknown>>(
         'SELECT * FROM custom_meals WHERE user_id = $1 ORDER BY created_at DESC',
         [userId]
@@ -842,27 +1220,30 @@ export function createV1Router(db: DbAdapter): Router {
 
   router.post('/foods/custom-meals', async (req, res, next) => {
     try {
-      const { name, items, art } = req.body ?? {};
-      if (!name || !Array.isArray(items) || items.length === 0) {
-        res.status(400).json({ error: 'Custom meal name and at least one ingredient are required' });
+      const userId = String(res.locals.userId);
+      const name = sanitizeText(req.body?.name, 120);
+      const items = req.body?.items;
+      const art = sanitizeText(req.body?.art || 'ph-cooking-pot', 40);
+
+      if (!name || !Array.isArray(items) || items.length === 0 || items.length > 50) {
+        res.status(400).json({ error: 'Custom meal name and 1-50 ingredients are required' });
         return;
       }
 
       const totals = items.reduce(
         (acc, item) => {
-          acc.grams += Number(item.grams || 0);
-          acc.kcal += Number(item.kcal || 0);
-          acc.p += Number(item.p || 0);
-          acc.c += Number(item.c || 0);
-          acc.f += Number(item.f || 0);
+          acc.grams += clampNum(item.grams, 0, 5000, 0);
+          acc.kcal += clampNum(item.kcal, 0, 10000, 0);
+          acc.p += clampNum(item.p, 0, 1000, 0);
+          acc.c += clampNum(item.c, 0, 2000, 0);
+          acc.f += clampNum(item.f, 0, 1000, 0);
           return acc;
         },
         { grams: 0, kcal: 0, p: 0, c: 0, f: 0 }
       );
 
-      const userId = await getRequestUserId(req, db);
-      const id = `cm_${Date.now()}`;
-      const foodId = `f_custom_${Date.now()}`;
+      const id = `cm_${Date.now()}_${randomBytes(3).toString('hex')}`;
+      const foodId = `f_custom_${Date.now()}_${randomBytes(3).toString('hex')}`;
       const now = new Date().toISOString();
 
       await db.execute(
@@ -873,8 +1254,8 @@ export function createV1Router(db: DbAdapter): Router {
         [
           id,
           userId,
-          String(name),
-          String(art || 'ph-cooking-pot'),
+          name,
+          art,
           JSON.stringify(items),
           Math.round(totals.grams),
           Math.round(totals.kcal),
@@ -885,17 +1266,16 @@ export function createV1Router(db: DbAdapter): Router {
         ]
       );
 
-      // Also save into foods table under 'Custom' category so Search -> Custom finds it
       await db.execute(
         `INSERT INTO foods (
           id, name, art, brand, category, serving, serving_grams,
           kcal, protein, carbs, fat, fiber, potassium, iron, verified,
-          upc, nutri_grade, sugar, sodium, created_at
-        ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20)`,
+          upc, nutri_grade, sugar, sodium, user_id, created_at
+        ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21)`,
         [
           foodId,
-          String(name),
-          String(art || 'ph-cooking-pot'),
+          name,
+          art,
           'My Recipe',
           'Custom',
           `${Math.round(totals.grams)}g`,
@@ -912,6 +1292,7 @@ export function createV1Router(db: DbAdapter): Router {
           'A',
           2,
           180,
+          userId,
           now
         ]
       );
@@ -919,8 +1300,8 @@ export function createV1Router(db: DbAdapter): Router {
       res.status(201).json({
         id,
         foodId,
-        name: String(name),
-        art: String(art || 'ph-cooking-pot'),
+        name,
+        art,
         items,
         totalGrams: Math.round(totals.grams),
         totalKcal: Math.round(totals.kcal),
@@ -934,11 +1315,11 @@ export function createV1Router(db: DbAdapter): Router {
   });
 
   // -------------------------------------------------------------------------
-  // 5. POST /v1/ai/parse-natural-log
+  // 5. POST /v1/ai/parse-natural-log & Coach Chat
   // -------------------------------------------------------------------------
   router.post('/ai/parse-natural-log', async (req, res, next) => {
     try {
-      const prompt = String(req.body?.prompt || '').trim();
+      const prompt = sanitizeText(req.body?.prompt, 500);
       if (!prompt) {
         res.status(400).json({ error: 'Prompt text is required' });
         return;
@@ -974,10 +1355,9 @@ export function createV1Router(db: DbAdapter): Router {
     }
   });
 
-  // AI Coach Chat endpoints
-  router.get('/ai/coach-chat', async (req, res, next) => {
+  router.get('/ai/coach-chat', async (_req, res, next) => {
     try {
-      const userId = await getRequestUserId(req, db);
+      const userId = String(res.locals.userId);
       const messages = await db.query<{ id: string; role: string; text: string; created_at: string }>(
         'SELECT id, role, text, created_at FROM coach_messages WHERE user_id = $1 ORDER BY created_at ASC, id ASC',
         [userId]
@@ -990,17 +1370,17 @@ export function createV1Router(db: DbAdapter): Router {
 
   router.post('/ai/coach-chat', async (req, res, next) => {
     try {
-      const userId = await getRequestUserId(req, db);
-      const message = String(req.body?.message || '').trim();
+      const userId = String(res.locals.userId);
+      const message = sanitizeText(req.body?.message, 1000);
       if (!message) {
         res.status(400).json({ error: 'Message text is required' });
         return;
       }
 
-      const date = typeof req.body?.date === 'string' && req.body.date ? req.body.date : DEFAULT_LOG_DATE;
+      const date = getSafeDateParam(req.body?.date);
       const summary = await buildDailySummary(db, userId, date);
 
-      const userMsgId = `cm_${Date.now()}_u`;
+      const userMsgId = `cm_${Date.now()}_u_${randomBytes(2).toString('hex')}`;
       const nowUser = new Date().toISOString();
       await db.execute(
         'INSERT INTO coach_messages (id, user_id, role, text, created_at) VALUES ($1,$2,$3,$4,$5)',
@@ -1008,7 +1388,7 @@ export function createV1Router(db: DbAdapter): Router {
       );
 
       const replyText = await generateCoachReply(message, summary.remaining, db);
-      const botMsgId = `cm_${Date.now()}_a`;
+      const botMsgId = `cm_${Date.now()}_a_${randomBytes(2).toString('hex')}`;
       const nowBot = new Date(Date.now() + 5).toISOString();
       await db.execute(
         'INSERT INTO coach_messages (id, user_id, role, text, created_at) VALUES ($1,$2,$3,$4,$5)',
@@ -1026,9 +1406,9 @@ export function createV1Router(db: DbAdapter): Router {
     }
   });
 
-  router.delete('/ai/coach-chat', async (req, res, next) => {
+  router.delete('/ai/coach-chat', async (_req, res, next) => {
     try {
-      const userId = await getRequestUserId(req, db);
+      const userId = String(res.locals.userId);
       await db.execute('DELETE FROM coach_messages WHERE user_id = $1', [userId]);
       res.json({ messages: [] });
     } catch (err) {
@@ -1041,12 +1421,10 @@ export function createV1Router(db: DbAdapter): Router {
   // -------------------------------------------------------------------------
   router.get('/analytics/expenditure', async (req, res, next) => {
     try {
-      const userId = await getRequestUserId(req, db);
-      const range = typeof req.query.range === 'string' ? req.query.range : '30d';
+      const userId = String(res.locals.userId);
+      const range = sanitizeText(req.query.range || '30d', 10);
       const user = await db.queryOne<UserRow>('SELECT * FROM users WHERE id = $1', [userId]);
-      const goal = typeof req.query.goal === 'string' && req.query.goal
-        ? req.query.goal
-        : user?.goal_strategy || 'Cut (-0.5 kg/wk)';
+      const goal = sanitizeText(req.query.goal || user?.goal_strategy || 'Cut (-0.5 kg/wk)', 40);
 
       const weightRows = await db.query<{
         id: string;
@@ -1061,25 +1439,24 @@ export function createV1Router(db: DbAdapter): Router {
 
       const latest = weightRows[weightRows.length - 1];
       const first = weightRows[0];
-      const tdeeKcal = Number(latest?.expenditure_kcal ?? user?.tdee_kcal ?? 2540);
-      const trendWeightKg = Number(latest?.trend_weight_kg ?? user?.weight_kg ?? 78.4);
-      const scaleWeightKg = Number(latest?.scale_weight_kg ?? 78.7);
+      const tdeeKcal = Number(latest?.expenditure_kcal ?? user?.tdee_kcal ?? 2400);
+      const trendWeightKg = Number(latest?.trend_weight_kg ?? user?.weight_kg ?? 75);
+      const scaleWeightKg = Number(latest?.scale_weight_kg ?? user?.weight_kg ?? 75);
       const weightDeltaKg =
         first && latest
           ? Math.round((Number(latest.trend_weight_kg) - Number(first.trend_weight_kg)) * 10) / 10
-          : -1.8;
+          : 0;
 
       const weeklySource = weightRows.slice(-4);
-      const maxExp = Math.max(...weeklySource.map(w => Number(w.expenditure_kcal)), 2540);
+      const maxExp = Math.max(...weeklySource.map(w => Number(w.expenditure_kcal)), tdeeKcal);
       const weeklyBars = weeklySource.map((w, idx) => ({
         day: `W${idx + 1}`,
         date: w.log_date,
         val: Number(w.expenditure_kcal),
-        pct: Math.max(45, Math.round((Number(w.expenditure_kcal) / maxExp) * 95))
+        pct: Math.max(45, Math.round((Number(w.expenditure_kcal) / Math.max(1, maxExp)) * 95))
       }));
 
-      const goalOffset =
-        goal.includes('Cut') ? -490 : goal.includes('Bulk') ? 260 : 0;
+      const goalOffset = goal.includes('Cut') ? -490 : goal.includes('Bulk') ? 260 : 0;
 
       res.json({
         range,
@@ -1098,10 +1475,10 @@ export function createV1Router(db: DbAdapter): Router {
           expenditureKcal: Number(w.expenditure_kcal)
         })),
         checkIn: {
-          date: 'Dec 14',
+          date: 'Weekly',
           deltaKcal: 65,
           carbsDeltaGrams: 16,
-          message: `Your metabolic expenditure climbed +65 kcal/day. Accept +16g Carbs to maintain your exact ${goal} trajectory.`
+          message: `Expenditure trend supports +65 kcal/day (+16g carbs) for ${goal}.`
         }
       });
     } catch (err) {
@@ -1111,10 +1488,10 @@ export function createV1Router(db: DbAdapter): Router {
 
   router.post('/analytics/weigh-in', async (req, res, next) => {
     try {
-      const userId = await getRequestUserId(req, db);
+      const userId = String(res.locals.userId);
       const scaleWeightKg = Number(req.body?.scaleWeightKg);
-      if (!Number.isFinite(scaleWeightKg) || scaleWeightKg <= 20 || scaleWeightKg > 350) {
-        res.status(400).json({ error: 'Valid scaleWeightKg is required' });
+      if (!Number.isFinite(scaleWeightKg) || scaleWeightKg < 20 || scaleWeightKg > 400) {
+        res.status(400).json({ error: 'Valid scaleWeightKg (20-400) is required' });
         return;
       }
 
@@ -1125,7 +1502,7 @@ export function createV1Router(db: DbAdapter): Router {
 
       const prevTrend = Number(prev?.trend_weight_kg ?? scaleWeightKg);
       const trendWeightKg = Math.round((prevTrend * 0.8 + scaleWeightKg * 0.2) * 10) / 10;
-      const expenditureKcal = Number(prev?.expenditure_kcal ?? 2540);
+      const expenditureKcal = Number(prev?.expenditure_kcal ?? 2400);
       const today = new Date().toISOString().slice(0, 10);
       const now = new Date().toISOString();
 
@@ -1133,7 +1510,7 @@ export function createV1Router(db: DbAdapter): Router {
         `INSERT INTO weight_logs (
           id, user_id, log_date, scale_weight_kg, trend_weight_kg, expenditure_kcal, created_at
         ) VALUES ($1,$2,$3,$4,$5,$6,$7)`,
-        [`w_${Date.now()}`, userId, today, scaleWeightKg, trendWeightKg, expenditureKcal, now]
+        [`w_${Date.now()}_${randomBytes(2).toString('hex')}`, userId, today, scaleWeightKg, trendWeightKg, expenditureKcal, now]
       );
 
       await db.execute('UPDATE users SET weight_kg = $1, updated_at = $2 WHERE id = $3', [
@@ -1150,16 +1527,16 @@ export function createV1Router(db: DbAdapter): Router {
 
   router.post('/analytics/apply-checkin', async (req, res, next) => {
     try {
-      const userId = await getRequestUserId(req, db);
-      const goal = typeof req.body?.goal === 'string' ? req.body.goal : undefined;
+      const userId = String(res.locals.userId);
+      const goal = req.body?.goal ? sanitizeText(req.body.goal, 40) : undefined;
       const user = await db.queryOne<UserRow>('SELECT * FROM users WHERE id = $1', [userId]);
       if (!user) {
         res.status(404).json({ error: 'User not found' });
         return;
       }
 
-      const nextKcal = Number(user.target_kcal) + 65;
-      const nextCarbs = Number(user.target_carbs) + 16;
+      const nextKcal = Math.min(8000, Number(user.target_kcal) + 65);
+      const nextCarbs = Math.min(2000, Number(user.target_carbs) + 16);
       const nextGoal = goal || user.goal_strategy;
       const now = new Date().toISOString();
 
@@ -1181,11 +1558,11 @@ export function createV1Router(db: DbAdapter): Router {
   });
 
   // -------------------------------------------------------------------------
-  // 7. GET / PUT /v1/users/profile
+  // 7. GET / PUT /v1/users/profile (with strict numeric clamping)
   // -------------------------------------------------------------------------
-  router.get('/users/profile', async (req, res, next) => {
+  router.get('/users/profile', async (_req, res, next) => {
     try {
-      const userId = await getRequestUserId(req, db);
+      const userId = String(res.locals.userId);
       const user = await db.queryOne<UserRow>('SELECT * FROM users WHERE id = $1', [userId]);
       if (!user) {
         res.status(404).json({ error: 'User profile not found' });
@@ -1199,7 +1576,7 @@ export function createV1Router(db: DbAdapter): Router {
 
   router.put('/users/profile', async (req, res, next) => {
     try {
-      const userId = await getRequestUserId(req, db);
+      const userId = String(res.locals.userId);
       const current = await db.queryOne<UserRow>('SELECT * FROM users WHERE id = $1', [userId]);
       if (!current) {
         res.status(404).json({ error: 'User profile not found' });
@@ -1228,20 +1605,20 @@ export function createV1Router(db: DbAdapter): Router {
           updated_at = $15
         WHERE id = $16`,
         [
-          b.name ?? current.name,
-          b.handle ?? current.handle,
-          Number(b.age ?? current.age),
-          Number(b.heightCm ?? current.height_cm),
-          Number(b.weightKg ?? current.weight_kg),
-          Number(b.targetWeightKg ?? current.target_weight_kg),
-          b.activityLevel ?? current.activity_level,
-          b.goalStrategy ?? current.goal_strategy,
-          b.units ?? current.units,
+          b.name !== undefined ? sanitizeText(b.name, 80) || current.name : current.name,
+          b.handle !== undefined ? sanitizeText(b.handle, 40) || current.handle : current.handle,
+          Math.round(clampNum(b.age, 10, 120, Number(current.age))),
+          Math.round(clampNum(b.heightCm, 80, 260, Number(current.height_cm)) * 10) / 10,
+          Math.round(clampNum(b.weightKg, 20, 400, Number(current.weight_kg)) * 10) / 10,
+          Math.round(clampNum(b.targetWeightKg, 20, 400, Number(current.target_weight_kg)) * 10) / 10,
+          b.activityLevel !== undefined ? sanitizeText(b.activityLevel, 60) : current.activity_level,
+          b.goalStrategy !== undefined ? sanitizeText(b.goalStrategy, 40) : current.goal_strategy,
+          b.units !== undefined ? sanitizeText(b.units, 30) : current.units,
           typeof b.appleHealthSync === 'boolean' ? (b.appleHealthSync ? 1 : 0) : current.apple_health_sync,
-          Number(b.targetKcal ?? current.target_kcal),
-          Number(b.targetProtein ?? current.target_protein),
-          Number(b.targetCarbs ?? current.target_carbs),
-          Number(b.targetFat ?? current.target_fat),
+          Math.round(clampNum(b.targetKcal, 800, 8000, Number(current.target_kcal))),
+          Math.round(clampNum(b.targetProtein, 0, 1000, Number(current.target_protein))),
+          Math.round(clampNum(b.targetCarbs, 0, 1000, Number(current.target_carbs))),
+          Math.round(clampNum(b.targetFat, 0, 1000, Number(current.target_fat))),
           now,
           userId
         ]

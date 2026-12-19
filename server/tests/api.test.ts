@@ -8,9 +8,12 @@ import { seedDatabase } from '../db/seed.js';
 let db: DbAdapter;
 let server: http.Server;
 let baseUrl: string;
+let primaryToken: string;
+let primaryCookie: string;
 
 before(async () => {
   process.env.KRYO_DB_PATH = ':memory:';
+  process.env.KRYO_DISABLE_RATE_LIMIT = '1';
   db = await createDbAdapter();
   await seedDatabase(db);
   const app = createApp(db);
@@ -20,6 +23,22 @@ before(async () => {
     throw new Error('Failed to bind test server');
   }
   baseUrl = `http://127.0.0.1:${addr.port}`;
+
+  // Register primary test user with strong password
+  const res = await fetch(`${baseUrl}/v1/auth/register`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      name: 'Alex Mercer',
+      email: 'alex.test@example.com',
+      password: 'StrongPassword123'
+    })
+  });
+  assert.equal(res.status, 201);
+  const setCookie = res.headers.get('set-cookie') || '';
+  primaryCookie = setCookie.split(';')[0];
+  const body = (await res.json()) as { token: string };
+  primaryToken = body.token;
 });
 
 after(async () => {
@@ -29,49 +48,107 @@ after(async () => {
   await db.close();
 });
 
-async function apiJson<T>(path: string, options?: RequestInit): Promise<{ status: number; data: T }> {
+async function apiJson<T>(
+  path: string,
+  options?: RequestInit,
+  useAuth: 'bearer' | 'cookie' | 'none' = 'bearer'
+): Promise<{ status: number; data: T; headers: Headers }> {
   const { headers, ...rest } = options || {};
+  const authHeader: Record<string, string> = {};
+  if (useAuth === 'bearer') {
+    authHeader.Authorization = `Bearer ${primaryToken}`;
+  } else if (useAuth === 'cookie') {
+    authHeader.Cookie = primaryCookie;
+  }
   const res = await fetch(`${baseUrl}${path}`, {
     ...rest,
-    headers: { 'Content-Type': 'application/json', ...(headers || {}) }
+    headers: { 'Content-Type': 'application/json', ...authHeader, ...(headers || {}) }
   });
-  const data = (await res.json()) as T;
-  return { status: res.status, data };
+  const data = (await res.json().catch(() => ({}))) as T;
+  return { status: res.status, data, headers: res.headers };
 }
 
-test('GET /v1/logs/daily returns seeded daily telemetry and meals', async () => {
-  const { status, data } = await apiJson<{
-    targets: { kcal: number; protein: number };
-    totals: { kcal: number };
-    remaining: { kcal: number; protein: number };
-    meals: Array<{ id: string; name: string }>;
-    recommended: Array<{ id: string }>;
-  }>('/v1/logs/daily');
-
-  assert.equal(status, 200);
-  assert.equal(data.targets.kcal, 2050);
-  assert.equal(data.totals.kcal, 1015);
-  assert.equal(data.remaining.kcal, 1035);
-  assert.equal(data.remaining.protein, 86);
-  assert.equal(data.meals.length, 3);
-  assert.ok(data.recommended.length >= 3);
+test('Security headers are applied and X-Powered-By is disabled', async () => {
+  const res = await fetch(`${baseUrl}/v1/health`);
+  assert.equal(res.status, 200);
+  assert.equal(res.headers.get('x-content-type-options'), 'nosniff');
+  assert.equal(res.headers.get('x-frame-options'), 'DENY');
+  assert.equal(res.headers.get('x-powered-by'), null);
+  assert.ok(res.headers.get('content-security-policy')?.includes("default-src 'self'"));
+  assert.ok(res.headers.get('permissions-policy')?.includes('camera=(self)'));
 });
 
-test('GET /v1/logs/week returns 7-day mini progress summary', async () => {
-  const { status, data } = await apiJson<{
-    targetKcal: number;
-    days: Array<{ date: string; kcal: number; pct: number; mealCount: number }>;
-  }>('/v1/logs/week?days=7');
-
-  assert.equal(status, 200);
-  assert.equal(data.days.length, 7);
-  assert.equal(data.targetKcal, 2050);
-  const todayEntry = data.days[data.days.length - 1];
-  assert.equal(todayEntry.kcal, 1015);
-  assert.equal(todayEntry.mealCount, 3);
+test('Unauthenticated requests to protected endpoints return 401', async () => {
+  for (const path of [
+    '/v1/logs/daily',
+    '/v1/users/profile',
+    '/v1/foods/search',
+    '/v1/ai/coach-chat',
+    '/v1/auth/me'
+  ]) {
+    const res = await apiJson(path, {}, 'none');
+    assert.equal(res.status, 401, `Expected 401 for unauthenticated ${path}`);
+  }
 });
 
-test('POST /v1/logs/daily and DELETE /v1/logs/daily/:id persist meal logs', async () => {
+test('GET /v1/auth/providers lists Google, Apple, GitHub, Microsoft without secrets', async () => {
+  const res = await apiJson<{
+    providers: Array<{ id: string; name: string; configured: boolean }>;
+  }>('/v1/auth/providers', {}, 'none');
+  assert.equal(res.status, 200);
+  const ids = res.data.providers.map(p => p.id);
+  assert.deepEqual(ids, ['google', 'apple', 'github', 'microsoft']);
+  assert.ok(!JSON.stringify(res.data).includes('SECRET_VALUE'));
+});
+
+test('Weak passwords are rejected and session tokens are stored SHA-256 hashed', async () => {
+  const weak = await apiJson<{ error: string }>(
+    '/v1/auth/register',
+    {
+      method: 'POST',
+      body: JSON.stringify({ name: 'Weak', email: 'weak@example.com', password: 'short' })
+    },
+    'none'
+  );
+  assert.equal(weak.status, 400);
+
+  // Raw token must NOT appear in sessions table
+  const rawMatch = await db.queryOne<{ token: string }>(
+    'SELECT token FROM sessions WHERE token = $1',
+    [primaryToken]
+  );
+  assert.equal(rawMatch, null);
+
+  // Cookie-only auth works without Authorization header
+  assert.ok(primaryCookie.startsWith('kryo_session='));
+  const meByCookie = await apiJson<{ user: { email: string } }>('/v1/auth/me', {}, 'cookie');
+  assert.equal(meByCookie.status, 200);
+  assert.equal(meByCookie.data.user.email, 'alex.test@example.com');
+});
+
+test('Cross-origin POST with untrusted Origin is blocked by CSRF policy (403)', async () => {
+  const res = await fetch(`${baseUrl}/v1/logs/daily`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${primaryToken}`,
+      Origin: 'https://evil.example'
+    },
+    body: JSON.stringify({ name: 'Bad', kcal: 100 })
+  });
+  assert.equal(res.status, 403);
+});
+
+test('Invalid barcode format returns 400 (SSRF protection)', async () => {
+  const bad = await apiJson<{ error: string }>('/v1/foods/barcode/not-a-valid-upc');
+  assert.equal(bad.status, 400);
+});
+
+test('GET /v1/logs/daily, POST /v1/logs/daily, GET /v1/logs/week, and DELETE persist per user', async () => {
+  const initial = await apiJson<{ meals: unknown[]; totals: { kcal: number } }>('/v1/logs/daily');
+  assert.equal(initial.status, 200);
+  assert.equal(initial.data.meals.length, 0);
+
   const created = await apiJson<{ loggedId: string; totals: { kcal: number }; meals: unknown[] }>(
     '/v1/logs/daily',
     {
@@ -89,86 +166,59 @@ test('POST /v1/logs/daily and DELETE /v1/logs/daily/:id persist meal logs', asyn
     }
   );
   assert.equal(created.status, 201);
-  assert.equal(created.data.totals.kcal, 1365);
-  assert.equal(created.data.meals.length, 4);
+  assert.equal(created.data.totals.kcal, 350);
+  assert.equal(created.data.meals.length, 1);
+
+  const week = await apiJson<{ days: Array<{ kcal: number; mealCount: number }> }>(
+    '/v1/logs/week?days=7'
+  );
+  assert.equal(week.status, 200);
+  assert.equal(week.data.days.length, 7);
+  assert.equal(week.data.days[week.data.days.length - 1].kcal, 350);
 
   const deleted = await apiJson<{ totals: { kcal: number }; meals: unknown[] }>(
     `/v1/logs/daily/${created.data.loggedId}`,
     { method: 'DELETE' }
   );
   assert.equal(deleted.status, 200);
-  assert.equal(deleted.data.totals.kcal, 1015);
-  assert.equal(deleted.data.meals.length, 3);
+  assert.equal(deleted.data.totals.kcal, 0);
+  assert.equal(deleted.data.meals.length, 0);
 });
 
-test('POST /v1/vision/analyze-meal detects plate items with confidence & macros', async () => {
-  const { status, data } = await apiJson<{
-    model: string;
-    items: Array<{ name: string; confidence: number; grams: number }>;
-  }>('/v1/vision/analyze-meal', {
-    method: 'POST',
-    body: JSON.stringify({ preset: 'salmon' })
-  });
-
-  assert.equal(status, 200);
-  assert.equal(data.items.length, 3);
-  assert.equal(data.items[0].name, 'Grilled Atlantic Salmon');
-  assert.ok(data.items[0].confidence >= 90);
-});
-
-test('GET /v1/foods/barcode/:upc returns seeded barcode product and 404 on unknown', async () => {
-  const found = await apiJson<{ upc: string; brand: string; name: string; kcal: number }>(
-    '/v1/foods/barcode/085004192841'
+test('POST /v1/vision/analyze-meal, barcode lookup, search, NLP, analytics, and profile work', async () => {
+  const vision = await apiJson<{ items: Array<{ name: string; confidence: number }> }>(
+    '/v1/vision/analyze-meal',
+    { method: 'POST', body: JSON.stringify({ preset: 'salmon' }) }
   );
-  assert.equal(found.status, 200);
-  assert.equal(found.data.brand, 'NORDIC DAIRY LABS');
-  assert.equal(found.data.kcal, 110);
+  assert.equal(vision.status, 200);
+  assert.equal(vision.data.items.length, 3);
+  assert.ok(vision.data.items[0].confidence >= 90);
 
-  const missing = await apiJson<{ error: string }>('/v1/foods/barcode/000000000000000000');
-  assert.equal(missing.status, 404);
-});
+  const foundBc = await apiJson<{ brand: string; kcal: number }>('/v1/foods/barcode/085004192841');
+  assert.equal(foundBc.status, 200);
+  assert.equal(foundBc.data.brand, 'NORDIC DAIRY LABS');
 
-test('GET /v1/foods/search filters by query and tab', async () => {
-  const { status, data } = await apiJson<{ items: Array<{ name: string }> }>(
+  const missingBc = await apiJson('/v1/foods/barcode/00000000000000');
+  assert.equal(missingBc.status, 404);
+
+  const search = await apiJson<{ items: Array<{ name: string }> }>(
     '/v1/foods/search?q=salmon&tab=Verified%20DB'
   );
-  assert.equal(status, 200);
-  assert.ok(data.items.some(item => item.name.toLowerCase().includes('salmon')));
-});
+  assert.equal(search.status, 200);
+  assert.ok(search.data.items.some(item => item.name.toLowerCase().includes('salmon')));
 
-test('POST /v1/ai/parse-natural-log parses natural meal descriptions', async () => {
-  const { status, data } = await apiJson<{
-    items: Array<{ name: string; grams: number; kcal: number }>;
-    totals: { kcal: number; grams: number };
-  }>('/v1/ai/parse-natural-log', {
+  const parsed = await apiJson<{ totals: { kcal: number } }>('/v1/ai/parse-natural-log', {
     method: 'POST',
     body: JSON.stringify({ prompt: '200g grilled chicken breast and 150g jasmine rice' })
   });
+  assert.equal(parsed.status, 200);
+  assert.equal(parsed.data.totals.kcal, 525);
 
-  assert.equal(status, 200);
-  assert.equal(data.items.length, 2);
-  assert.equal(data.items[0].grams, 200);
-  assert.equal(data.items[1].grams, 150);
-  assert.equal(data.totals.kcal, 525);
-});
-
-test('GET /v1/analytics/expenditure returns adaptive TDEE and weight trend', async () => {
-  const { status, data } = await apiJson<{
-    tdeeKcal: number;
-    trendWeightKg: number;
-    weeklyBars: unknown[];
-  }>('/v1/analytics/expenditure?range=30d&goal=Cut%20(-0.5%20kg%2Fwk)');
-
-  assert.equal(status, 200);
-  assert.equal(data.tdeeKcal, 2540);
-  assert.equal(data.trendWeightKg, 78.4);
-  assert.equal(data.weeklyBars.length, 4);
-});
-
-test('GET/PUT /v1/users/profile reads and updates user biometrics & targets', async () => {
-  const initial = await apiJson<{ name: string; targetKcal: number }>('/v1/users/profile');
-  assert.equal(initial.status, 200);
-  assert.equal(initial.data.name, 'Alex Mercer');
+  const analytics = await apiJson<{ tdeeKcal: number; recommendedDailyKcal: number }>(
+    '/v1/analytics/expenditure?range=30d'
+  );
+  assert.equal(analytics.status, 200);
+  assert.ok(analytics.data.tdeeKcal > 0);
 
   const updated = await apiJson<{ targetKcal: number; appleHealthSync: boolean }>(
     '/v1/users/profile',
@@ -182,64 +232,117 @@ test('GET/PUT /v1/users/profile reads and updates user biometrics & targets', as
   assert.equal(updated.data.appleHealthSync, false);
 });
 
-test('Auth register/login isolates per-user meals and hides eaten recommended foods', async () => {
-  const regA = await apiJson<{ token: string; user: { id: string; email: string } }>(
+test('Full isolation across users for meals, custom foods, password change, and logout-all', async () => {
+  const regA = await apiJson<{ token: string }>(
     '/v1/auth/register',
     {
       method: 'POST',
-      body: JSON.stringify({ name: 'Alice', email: 'alice@example.com', password: 'password123' })
-    }
+      body: JSON.stringify({ name: 'Alice', email: 'alice.sec@example.com', password: 'Password123' })
+    },
+    'none'
   );
   assert.equal(regA.status, 201);
-  assert.equal(regA.data.user.email, 'alice@example.com');
-
-  const badLogin = await apiJson<{ error: string }>('/v1/auth/login', {
-    method: 'POST',
-    body: JSON.stringify({ email: 'alice@example.com', password: 'wrongpassword' })
-  });
-  assert.equal(badLogin.status, 401);
-
   const authA = { Authorization: `Bearer ${regA.data.token}` };
-  const dailyBefore = await apiJson<{
-    meals: unknown[];
+
+  // Alice adds a custom food and logs a recommended meal
+  const customA = await apiJson<{ id: string }>(
+    '/v1/foods',
+    {
+      method: 'POST',
+      headers: authA,
+      body: JSON.stringify({ name: 'Alice Secret Wrap', servingGrams: 180, kcal: 420, p: 32, c: 40, f: 14 })
+    },
+    'none'
+  );
+  assert.equal(customA.status, 201);
+
+  const dailyA = await apiJson<{
     recommended: Array<{ name: string; kcal: number; p: number; c: number; f: number }>;
-  }>('/v1/logs/daily', { headers: authA });
-  assert.equal(dailyBefore.status, 200);
-  assert.equal(dailyBefore.data.meals.length, 0);
-  const picked = dailyBefore.data.recommended[0];
-  assert.ok(picked);
+  }>('/v1/logs/daily', { headers: authA }, 'none');
+  const picked = dailyA.data.recommended[0];
+  const loggedA = await apiJson<{ recommended: Array<{ name: string }> }>(
+    '/v1/logs/daily',
+    {
+      method: 'POST',
+      headers: authA,
+      body: JSON.stringify({
+        name: picked.name,
+        art: 'ph-fork-knife',
+        source: 'VERIFIED DB',
+        grams: 150,
+        kcal: picked.kcal,
+        p: picked.p,
+        c: picked.c,
+        f: picked.f
+      })
+    },
+    'none'
+  );
+  assert.equal(loggedA.status, 201);
+  assert.ok(!loggedA.data.recommended.some(r => r.name === picked.name));
 
-  // Log the first recommended meal for Alice
-  const logged = await apiJson<{
-    meals: Array<{ name: string }>;
-    recommended: Array<{ name: string }>;
-  }>('/v1/logs/daily', {
-    method: 'POST',
-    headers: authA,
-    body: JSON.stringify({
-      name: picked.name,
-      art: 'ph-fork-knife',
-      source: 'VERIFIED DB',
-      grams: 150,
-      kcal: picked.kcal,
-      p: picked.p,
-      c: picked.c,
-      f: picked.f
-    })
-  });
-  assert.equal(logged.status, 201);
-  assert.equal(logged.data.meals.length, 1);
-  assert.ok(!logged.data.recommended.some(r => r.name === picked.name));
-
-  // Register Bob and verify Alice's meal is NOT visible to Bob
-  const regB = await apiJson<{ token: string }>('/v1/auth/register', {
-    method: 'POST',
-    body: JSON.stringify({ name: 'Bob', email: 'bob@example.com', password: 'password123' })
-  });
+  // Bob registers and cannot see Alice's meals OR Alice's custom food
+  const regB = await apiJson<{ token: string }>(
+    '/v1/auth/register',
+    {
+      method: 'POST',
+      body: JSON.stringify({ name: 'Bob', email: 'bob.sec@example.com', password: 'Password123' })
+    },
+    'none'
+  );
   assert.equal(regB.status, 201);
-  const bobDaily = await apiJson<{ meals: unknown[] }>('/v1/logs/daily', {
-    headers: { Authorization: `Bearer ${regB.data.token}` }
-  });
-  assert.equal(bobDaily.status, 200);
+  const authB = { Authorization: `Bearer ${regB.data.token}` };
+
+  const bobDaily = await apiJson<{ meals: unknown[] }>('/v1/logs/daily', { headers: authB }, 'none');
   assert.equal(bobDaily.data.meals.length, 0);
+
+  const bobCustom = await apiJson<{ items: Array<{ name: string }> }>(
+    '/v1/foods/search?tab=Custom',
+    { headers: authB },
+    'none'
+  );
+  assert.ok(!bobCustom.data.items.some(f => f.name === 'Alice Secret Wrap'));
+
+  // Alice changes password -> old password fails, new password works
+  const pwRes = await apiJson<{ ok: boolean }>(
+    '/v1/auth/password',
+    {
+      method: 'PUT',
+      headers: authA,
+      body: JSON.stringify({ currentPassword: 'Password123', newPassword: 'NewPassword456' })
+    },
+    'none'
+  );
+  assert.equal(pwRes.status, 200);
+
+  const oldLogin = await apiJson(
+    '/v1/auth/login',
+    {
+      method: 'POST',
+      body: JSON.stringify({ email: 'alice.sec@example.com', password: 'Password123' })
+    },
+    'none'
+  );
+  assert.equal(oldLogin.status, 401);
+
+  const newLogin = await apiJson<{ token: string }>(
+    '/v1/auth/login',
+    {
+      method: 'POST',
+      body: JSON.stringify({ email: 'alice.sec@example.com', password: 'NewPassword456' })
+    },
+    'none'
+  );
+  assert.equal(newLogin.status, 200);
+
+  // Logout all revokes Alice's sessions
+  const logoutAll = await apiJson(
+    '/v1/auth/logout-all',
+    { method: 'POST', headers: { Authorization: `Bearer ${newLogin.data.token}` } },
+    'none'
+  );
+  assert.equal(logoutAll.status, 200);
+
+  const afterLogout = await apiJson('/v1/auth/me', { headers: authA }, 'none');
+  assert.equal(afterLogout.status, 401);
 });

@@ -1,3 +1,4 @@
+import { Lock, LogOut, ShieldCheck } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { kryoApi } from '../api/client';
 import type { UserProfile } from '../types';
@@ -6,15 +7,33 @@ import { FoodBadge } from './FoodBadge';
 
 interface ProfileScreenProps {
   profile: UserProfile;
+  linkedProviders: string[];
+  hasPassword: boolean;
   onProfileUpdated: (updated: UserProfile) => void;
+  onPasswordSet: () => void;
   onLogout: () => void;
+  onLogoutAll: () => void;
   onToast: (msg: string) => void;
 }
 
-export function ProfileScreen({ profile, onProfileUpdated, onLogout, onToast }: ProfileScreenProps) {
+export function ProfileScreen({
+  profile,
+  linkedProviders,
+  hasPassword,
+  onProfileUpdated,
+  onPasswordSet,
+  onLogout,
+  onLogoutAll,
+  onToast
+}: ProfileScreenProps) {
   const [draft, setDraft] = useState<UserProfile>(profile);
   const [editing, setEditing] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [showPwForm, setShowPwForm] = useState(false);
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [pwSaving, setPwSaving] = useState(false);
+  const [pwError, setPwError] = useState<string | null>(null);
 
   useEffect(() => {
     setDraft(profile);
@@ -48,6 +67,27 @@ export function ProfileScreen({ profile, onProfileUpdated, onLogout, onToast }: 
     const updated = await kryoApi.updateUserProfile({ units: nextUnits });
     onProfileUpdated(updated);
     onToast(`Switched to ${nextUnits}`);
+  }
+
+  async function handleChangePassword(e: React.FormEvent) {
+    e.preventDefault();
+    setPwError(null);
+    setPwSaving(true);
+    try {
+      await kryoApi.changePassword({
+        currentPassword: hasPassword ? currentPassword : undefined,
+        newPassword
+      });
+      setCurrentPassword('');
+      setNewPassword('');
+      setShowPwForm(false);
+      onPasswordSet();
+      onToast('Password updated; other devices signed out');
+    } catch (err) {
+      setPwError(err instanceof Error ? err.message : 'Could not update password');
+    } finally {
+      setPwSaving(false);
+    }
   }
 
   const isImperial = draft.units.includes('Imperial');
@@ -308,18 +348,108 @@ export function ProfileScreen({ profile, onProfileUpdated, onLogout, onToast }: 
           <span className="font-semibold text-obsidian">App Version</span>
           <span className="text-xs font-bold text-slate-400 tabular-nums">v{APP_VERSION}</span>
         </div>
+      </div>
+
+      {/* Security & Sign-In Methods */}
+      <div className="ios-fade-up segment-card p-5 space-y-3">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <ShieldCheck className="w-4 h-4 text-emerald-500" />
+            <span className="text-sm font-extrabold text-obsidian">Security</span>
+          </div>
+          <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-600">
+            Protected
+          </span>
+        </div>
+
         {draft.email && (
-          <div className="flex items-center justify-between pt-2 border-t border-slate-100 text-xs">
+          <div className="flex items-center justify-between py-1 text-xs">
             <span className="font-semibold text-obsidian">Account</span>
             <span className="text-xs text-slate-500 truncate max-w-[190px]">{draft.email}</span>
           </div>
         )}
+
+        <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-100 text-xs flex-wrap">
+          <span className="font-semibold text-obsidian">Sign-in methods</span>
+          <div className="flex items-center gap-1.5 flex-wrap">
+            {hasPassword && (
+              <span className="px-2 py-0.5 rounded-full bg-frost text-slate-600 text-[10px] font-bold">
+                Email
+              </span>
+            )}
+            {linkedProviders.map(p => (
+              <span
+                key={p}
+                className="px-2 py-0.5 rounded-full bg-cobalt-soft text-cobalt text-[10px] font-bold capitalize"
+              >
+                {p}
+              </span>
+            ))}
+          </div>
+        </div>
+
         <button
-          onClick={onLogout}
-          className="w-full mt-1 py-2.5 rounded-full bg-rose-50 text-rose-600 text-xs font-bold active:scale-95 transition"
+          onClick={() => {
+            setShowPwForm(v => !v);
+            setPwError(null);
+          }}
+          className="w-full py-2.5 rounded-full bg-frost text-obsidian text-xs font-bold flex items-center justify-center gap-1.5 active:scale-95 transition"
         >
-          Sign Out
+          <Lock className="w-3.5 h-3.5" />
+          <span>{showPwForm ? 'Cancel Password Change' : hasPassword ? 'Change Password' : 'Set Password'}</span>
         </button>
+
+        {showPwForm && (
+          <form onSubmit={handleChangePassword} className="space-y-2.5 pt-1">
+            {hasPassword && (
+              <input
+                type="password"
+                required
+                value={currentPassword}
+                onChange={e => setCurrentPassword(e.target.value)}
+                placeholder="Current password"
+                className="w-full px-3.5 py-2.5 rounded-2xl bg-frost text-xs font-medium text-obsidian focus:outline-none focus:ring-2 focus:ring-cobalt/30"
+              />
+            )}
+            <input
+              type="password"
+              required
+              minLength={8}
+              value={newPassword}
+              onChange={e => setNewPassword(e.target.value)}
+              placeholder="New password (8+ chars, letter & number)"
+              className="w-full px-3.5 py-2.5 rounded-2xl bg-frost text-xs font-medium text-obsidian focus:outline-none focus:ring-2 focus:ring-cobalt/30"
+            />
+            {pwError && (
+              <div className="px-3 py-2 rounded-xl bg-rose-50 text-rose-600 text-[11px] font-semibold">
+                {pwError}
+              </div>
+            )}
+            <button
+              type="submit"
+              disabled={pwSaving}
+              className="w-full py-2.5 rounded-full bg-cobalt text-white text-xs font-bold active:scale-95 transition disabled:opacity-60"
+            >
+              {pwSaving ? 'Updating...' : 'Save Password'}
+            </button>
+          </form>
+        )}
+
+        <div className="grid grid-cols-2 gap-2 pt-1">
+          <button
+            onClick={onLogout}
+            className="py-2.5 rounded-full bg-rose-50 text-rose-600 text-xs font-bold flex items-center justify-center gap-1.5 active:scale-95 transition"
+          >
+            <LogOut className="w-3.5 h-3.5" />
+            <span>Sign Out</span>
+          </button>
+          <button
+            onClick={onLogoutAll}
+            className="py-2.5 rounded-full bg-slate-100 text-slate-700 text-xs font-bold active:scale-95 transition"
+          >
+            Sign Out All
+          </button>
+        </div>
       </div>
     </div>
   );
