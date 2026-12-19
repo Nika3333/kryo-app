@@ -66,22 +66,11 @@ export function AICoachScreen({ remaining, date, onNavigate }: AICoachScreenProp
       className="fixed inset-0 z-50 flex items-center justify-center px-3.5 py-3 bg-obsidian/25 backdrop-blur-md"
       onClick={() => onNavigate('dashboard')}
     >
-      {/* Floating iOS Liquid Glass Speech Bubble */}
+      {/* Floating iOS Liquid Glass Chat Bubble */}
       <div
         onClick={e => e.stopPropagation()}
-        className="relative ios-fade-up w-full max-w-[404px] h-[86dvh] max-h-[760px]"
+        className="ios-fade-up w-full max-w-[404px] h-[86dvh] max-h-[760px] rounded-[34px] bg-white/85 backdrop-blur-2xl border border-white/80 shadow-[0_28px_70px_-18px_rgba(15,23,42,0.35),inset_0_1px_0_rgba(255,255,255,0.9)] flex flex-col overflow-hidden"
       >
-        {/* Subtle pointy talk-bubble tail (top-right) */}
-        <svg
-          aria-hidden="true"
-          viewBox="0 0 22 18"
-          className="w-5 h-4 absolute -top-2.5 right-6 text-white/85 drop-shadow-sm pointer-events-none"
-          fill="currentColor"
-        >
-          <path d="M2 18 L15 2 C16.5 0.3 19.2 1.1 19.5 3.3 L21 18 Z" />
-        </svg>
-
-        <div className="w-full h-full rounded-[34px] rounded-tr-[12px] bg-white/85 backdrop-blur-2xl border border-white/80 shadow-[0_28px_70px_-18px_rgba(15,23,42,0.35),inset_0_1px_0_rgba(255,255,255,0.9)] flex flex-col overflow-hidden">
         {/* Minimal Frosted Header */}
         <div className="px-4 py-3.5 border-b border-slate-900/5 flex items-center justify-between shrink-0 bg-white/40">
           <div className="flex items-center gap-2.5 min-w-0">
@@ -207,7 +196,6 @@ export function AICoachScreen({ remaining, date, onNavigate }: AICoachScreenProp
               <Send className="w-4 h-4 stroke-[2.2]" />
             </button>
           </div>
-        </div>
         </div>
       </div>
     </div>
