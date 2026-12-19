@@ -1,9 +1,10 @@
 import { BarChart3, Home, Plus, Search, User } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { kryoApi } from './api/client';
+import { getAuthToken, kryoApi, setAuthToken } from './api/client';
 import { AddMealHubScreen } from './components/AddMealHubScreen';
 import { AICoachScreen } from './components/AICoachScreen';
 import { AIPhotoScreen } from './components/AIPhotoScreen';
+import { AuthScreen } from './components/AuthScreen';
 import { BarcodeScreen } from './components/BarcodeScreen';
 import { HomeScreen } from './components/HomeScreen';
 import { ProfileScreen } from './components/ProfileScreen';
@@ -58,6 +59,8 @@ const DEFAULT_PROFILE: UserProfile = {
 };
 
 export default function App() {
+  const [authReady, setAuthReady] = useState(false);
+  const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [currentScreen, setCurrentScreen] = useState<ScreenId>('dashboard');
   const [selectedDate, setSelectedDate] = useState<string>(DEFAULT_DAILY.date);
   const [daily, setDaily] = useState<DailyLogsResponse>(DEFAULT_DAILY);
@@ -98,11 +101,41 @@ export default function App() {
   }, [selectedDate, todayStr]);
 
   useEffect(() => {
+    const token = getAuthToken();
+    if (!token) {
+      setIsAuthenticated(false);
+      setAuthReady(true);
+      return;
+    }
+    kryoApi
+      .getMe()
+      .then(res => {
+        setProfile(res.user);
+        setIsAuthenticated(true);
+      })
+      .catch(() => {
+        setAuthToken(null);
+        setIsAuthenticated(false);
+      })
+      .finally(() => setAuthReady(true));
+  }, []);
+
+  useEffect(() => {
+    if (!isAuthenticated) return;
     refreshData(selectedDate).catch(err => {
       console.error('Failed to initialize KRYO data:', err);
       showToast('Could not reach API server');
     });
-  }, [selectedDate, refreshData, showToast]);
+  }, [isAuthenticated, selectedDate, refreshData, showToast]);
+
+  const handleLogout = async () => {
+    await kryoApi.logout().catch(() => {});
+    setAuthToken(null);
+    setIsAuthenticated(false);
+    setDaily(DEFAULT_DAILY);
+    setWeekDays([]);
+    setCurrentScreen('dashboard');
+  };
 
   const handleSelectDate = (date: string) => {
     setSelectedDate(date);
@@ -274,6 +307,27 @@ export default function App() {
     }
   };
 
+  if (!authReady) {
+    return (
+      <div className="min-h-[100dvh] flex items-center justify-center bg-frost">
+        <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-cobalt to-cobalt-ice text-white flex items-center justify-center ios-soft-pulse">
+          <i className="ph-duotone ph-snowflake text-2xl" />
+        </div>
+      </div>
+    );
+  }
+
+  if (!isAuthenticated) {
+    return (
+      <AuthScreen
+        onAuthenticated={user => {
+          setProfile(user);
+          setIsAuthenticated(true);
+        }}
+      />
+    );
+  }
+
   return (
     <div className="min-h-full flex flex-col bg-frost text-obsidian">
       {/* Main Mobile / Web Viewport */}
@@ -337,6 +391,7 @@ export default function App() {
                   setProfile(updated);
                   refreshData(selectedDate).catch(() => {});
                 }}
+                onLogout={handleLogout}
                 onToast={showToast}
               />
             )}

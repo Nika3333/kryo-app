@@ -30,9 +30,10 @@ after(async () => {
 });
 
 async function apiJson<T>(path: string, options?: RequestInit): Promise<{ status: number; data: T }> {
+  const { headers, ...rest } = options || {};
   const res = await fetch(`${baseUrl}${path}`, {
-    headers: { 'Content-Type': 'application/json', ...(options?.headers || {}) },
-    ...options
+    ...rest,
+    headers: { 'Content-Type': 'application/json', ...(headers || {}) }
   });
   const data = (await res.json()) as T;
   return { status: res.status, data };
@@ -179,4 +180,66 @@ test('GET/PUT /v1/users/profile reads and updates user biometrics & targets', as
   assert.equal(updated.status, 200);
   assert.equal(updated.data.targetKcal, 2150);
   assert.equal(updated.data.appleHealthSync, false);
+});
+
+test('Auth register/login isolates per-user meals and hides eaten recommended foods', async () => {
+  const regA = await apiJson<{ token: string; user: { id: string; email: string } }>(
+    '/v1/auth/register',
+    {
+      method: 'POST',
+      body: JSON.stringify({ name: 'Alice', email: 'alice@example.com', password: 'password123' })
+    }
+  );
+  assert.equal(regA.status, 201);
+  assert.equal(regA.data.user.email, 'alice@example.com');
+
+  const badLogin = await apiJson<{ error: string }>('/v1/auth/login', {
+    method: 'POST',
+    body: JSON.stringify({ email: 'alice@example.com', password: 'wrongpassword' })
+  });
+  assert.equal(badLogin.status, 401);
+
+  const authA = { Authorization: `Bearer ${regA.data.token}` };
+  const dailyBefore = await apiJson<{
+    meals: unknown[];
+    recommended: Array<{ name: string; kcal: number; p: number; c: number; f: number }>;
+  }>('/v1/logs/daily', { headers: authA });
+  assert.equal(dailyBefore.status, 200);
+  assert.equal(dailyBefore.data.meals.length, 0);
+  const picked = dailyBefore.data.recommended[0];
+  assert.ok(picked);
+
+  // Log the first recommended meal for Alice
+  const logged = await apiJson<{
+    meals: Array<{ name: string }>;
+    recommended: Array<{ name: string }>;
+  }>('/v1/logs/daily', {
+    method: 'POST',
+    headers: authA,
+    body: JSON.stringify({
+      name: picked.name,
+      art: 'ph-fork-knife',
+      source: 'VERIFIED DB',
+      grams: 150,
+      kcal: picked.kcal,
+      p: picked.p,
+      c: picked.c,
+      f: picked.f
+    })
+  });
+  assert.equal(logged.status, 201);
+  assert.equal(logged.data.meals.length, 1);
+  assert.ok(!logged.data.recommended.some(r => r.name === picked.name));
+
+  // Register Bob and verify Alice's meal is NOT visible to Bob
+  const regB = await apiJson<{ token: string }>('/v1/auth/register', {
+    method: 'POST',
+    body: JSON.stringify({ name: 'Bob', email: 'bob@example.com', password: 'password123' })
+  });
+  assert.equal(regB.status, 201);
+  const bobDaily = await apiJson<{ meals: unknown[] }>('/v1/logs/daily', {
+    headers: { Authorization: `Bearer ${regB.data.token}` }
+  });
+  assert.equal(bobDaily.status, 200);
+  assert.equal(bobDaily.data.meals.length, 0);
 });

@@ -218,27 +218,29 @@ export function HomeScreen({
         </div>
       </div>
 
-      {/* Macros Today Card — Full Names, Illustrations & Inline 0g / 185g */}
-      <div className="ios-fade-up segment-card p-4 space-y-3.5">
-        <h3 className="text-sm font-extrabold text-obsidian">Macros Today</h3>
-        <div className="space-y-3">
+      {/* Compact Macros Today Card — Full Names, Illustrations & Inline 0g / 185g */}
+      <div className="ios-fade-up segment-card px-3.5 py-3 space-y-2">
+        <div className="flex items-center justify-between">
+          <h3 className="text-xs font-extrabold text-obsidian">Macros Today</h3>
+        </div>
+        <div className="space-y-2">
           {macroRows.map(m => (
-            <div key={m.label} className="space-y-1.5">
+            <div key={m.label} className="space-y-1">
               <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2.5">
+                <div className="flex items-center gap-2">
                   <div
-                    className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 ${m.iconWrap}`}
+                    className={`w-6 h-6 rounded-lg flex items-center justify-center shrink-0 ${m.iconWrap}`}
                   >
-                    <i className={`ph-duotone ${m.icon} text-lg`} />
+                    <i className={`ph-duotone ${m.icon} text-sm`} />
                   </div>
-                  <span className="text-[13px] font-bold text-obsidian">{m.label}</span>
+                  <span className="text-xs font-bold text-obsidian">{m.label}</span>
                 </div>
-                <span className="text-[13px] font-bold text-obsidian tabular-nums whitespace-nowrap">
+                <span className="text-xs font-bold text-obsidian tabular-nums whitespace-nowrap">
                   {m.value}g{' '}
                   <span className="font-medium text-slate-400">/ {m.target}g</span>
                 </span>
               </div>
-              <div className={`h-2.5 rounded-full overflow-hidden ${m.track}`}>
+              <div className={`h-1.5 rounded-full overflow-hidden ${m.track}`}>
                 <div
                   className={`h-full rounded-full transition-all duration-500 ${m.bar}`}
                   style={{ width: `${Math.max(m.pct, m.value > 0 ? 4 : 0)}%` }}
@@ -327,40 +329,46 @@ export function HomeScreen({
         </div>
       </div>
 
-      {/* Compact, Simple Recommended Meals (placed below Meals) */}
+      {/* Compact, Simple Recommended Meals (hides items already eaten today) */}
       <div className="space-y-2 pt-0.5">
         <h3 className="text-sm font-extrabold text-obsidian px-1">Recommended</h3>
-        <div className="flex gap-2.5 overflow-x-auto pb-1 phone-scroll">
-          {recommended.map(food => (
-            <div
-              key={food.id}
-              className="segment-card px-3 py-3 min-w-[228px] shrink-0 flex items-center gap-3 active:scale-[0.98] transition-transform"
-            >
-              <FoodBadge art={food.art} sizeClass="w-10 h-10" iconSize="text-xl" />
-              <div className="min-w-0 flex-1 space-y-1">
-                <div className="text-[13px] font-bold text-obsidian truncate leading-tight">
-                  {food.name.split(',')[0]}
-                </div>
-                <div className="flex items-center gap-1.5 text-[11px] tabular-nums">
-                  <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md bg-gradient-to-r from-orange-50 to-rose-50 text-orange-600 font-bold text-[10px] leading-none">
-                    <i className="ph-duotone ph-fire text-[11px] text-rose-500" />
-                    {food.kcal} kcal
-                  </span>
-                  <span className="px-1.5 py-0.5 rounded-md bg-emerald-50 text-emerald-600 font-semibold text-[10px] leading-none">
-                    {food.p}g protein
-                  </span>
-                </div>
-              </div>
-              <button
-                onClick={() => onQuickLogFood(food)}
-                aria-label={`Log ${food.name}`}
-                className="w-8 h-8 rounded-full bg-cobalt text-white flex items-center justify-center shrink-0 hover:bg-cobalt-deep active:scale-90 transition shadow-xs"
+        {recommended.length === 0 ? (
+          <div className="segment-card p-4 text-center text-xs text-slate-400">
+            You’ve logged today’s recommended meals.
+          </div>
+        ) : (
+          <div className="flex gap-2.5 overflow-x-auto pb-1 phone-scroll">
+            {recommended.map(food => (
+              <div
+                key={food.id}
+                className="segment-card px-3 py-3 min-w-[228px] shrink-0 flex items-center gap-3 active:scale-[0.98] transition-transform"
               >
-                <Plus className="w-4 h-4 stroke-[2.5]" />
-              </button>
-            </div>
-          ))}
-        </div>
+                <FoodBadge art={food.art} sizeClass="w-10 h-10" iconSize="text-xl" />
+                <div className="min-w-0 flex-1 space-y-1">
+                  <div className="text-[13px] font-bold text-obsidian truncate leading-tight">
+                    {food.name.split(',')[0]}
+                  </div>
+                  <div className="flex items-center gap-1.5 text-[11px] tabular-nums">
+                    <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md bg-gradient-to-r from-orange-50 to-rose-50 text-orange-600 font-bold text-[10px] leading-none">
+                      <i className="ph-duotone ph-fire text-[11px] text-rose-500" />
+                      {food.kcal} kcal
+                    </span>
+                    <span className="px-1.5 py-0.5 rounded-md bg-emerald-50 text-emerald-600 font-semibold text-[10px] leading-none">
+                      {food.p}g protein
+                    </span>
+                  </div>
+                </div>
+                <button
+                  onClick={() => onQuickLogFood(food)}
+                  aria-label={`Log ${food.name}`}
+                  className="w-8 h-8 rounded-full bg-cobalt text-white flex items-center justify-center shrink-0 hover:bg-cobalt-deep active:scale-90 transition shadow-xs"
+                >
+                  <Plus className="w-4 h-4 stroke-[2.5]" />
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
       </div>
     </div>
   );

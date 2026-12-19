@@ -142,6 +142,7 @@ export interface UserProfile {
   id: string;
   name: string;
   handle: string;
+  email?: string | null;
   age: number;
   heightCm: number;
   weightKg: number;

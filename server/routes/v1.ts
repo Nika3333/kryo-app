@@ -1,4 +1,5 @@
-import { Router } from 'express';
+import { randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
+import { Router, type Request } from 'express';
 import type { DbAdapter } from '../db/client.js';
 import { DEFAULT_LOG_DATE, DEFAULT_USER_ID } from '../db/seed.js';
 import {
@@ -7,10 +8,59 @@ import {
   parseNaturalMealDescription
 } from '../services/aiParser.js';
 
+function hashPassword(password: string): string {
+  const salt = randomBytes(16).toString('hex');
+  const derived = scryptSync(password, salt, 64).toString('hex');
+  return `${salt}:${derived}`;
+}
+
+function verifyPassword(password: string, storedHash: string | null | undefined): boolean {
+  if (!storedHash || !storedHash.includes(':')) return false;
+  const [salt, keyHex] = storedHash.split(':');
+  if (!salt || !keyHex) return false;
+  const derived = scryptSync(password, salt, 64);
+  const storedBuf = Buffer.from(keyHex, 'hex');
+  if (derived.length !== storedBuf.length) return false;
+  return timingSafeEqual(derived, storedBuf);
+}
+
+function extractBearerToken(req: Request): string | null {
+  const header = req.headers.authorization;
+  if (!header || !header.startsWith('Bearer ')) return null;
+  const token = header.slice(7).trim();
+  return token || null;
+}
+
+async function getAuthenticatedUserId(req: Request, db: DbAdapter): Promise<string | null> {
+  const token = extractBearerToken(req);
+  if (!token) return null;
+  const row = await db.queryOne<{ user_id: string }>('SELECT user_id FROM sessions WHERE token = $1', [
+    token
+  ]);
+  return row?.user_id ?? null;
+}
+
+async function getRequestUserId(req: Request, db: DbAdapter): Promise<string> {
+  const authId = await getAuthenticatedUserId(req, db);
+  return authId ?? DEFAULT_USER_ID;
+}
+
+async function createSession(db: DbAdapter, userId: string): Promise<string> {
+  const token = randomBytes(32).toString('hex');
+  await db.execute('INSERT INTO sessions (token, user_id, created_at) VALUES ($1,$2,$3)', [
+    token,
+    userId,
+    new Date().toISOString()
+  ]);
+  return token;
+}
+
 interface UserRow {
   id: string;
   name: string;
   handle: string;
+  email?: string | null;
+  password_hash?: string | null;
   age: number;
   height_cm: number;
   weight_kg: number;
@@ -71,6 +121,7 @@ function formatUserProfile(u: UserRow) {
     id: u.id,
     name: u.name,
     handle: u.handle,
+    email: u.email ?? null,
     age: Number(u.age),
     heightCm: Number(u.height_cm),
     weightKg: Number(u.weight_kg),
@@ -129,16 +180,20 @@ function formatMeal(m: MealRow) {
   };
 }
 
-async function buildDailySummary(db: DbAdapter, date: string) {
-  const user = await db.queryOne<UserRow>('SELECT * FROM users WHERE id = $1', [DEFAULT_USER_ID]);
+async function buildDailySummary(db: DbAdapter, userId: string, date: string) {
+  const user = await db.queryOne<UserRow>('SELECT * FROM users WHERE id = $1', [userId]);
   const meals = await db.query<MealRow>(
     'SELECT * FROM meal_logs WHERE user_id = $1 AND log_date = $2 ORDER BY time ASC, created_at ASC',
-    [DEFAULT_USER_ID, date]
+    [userId, date]
   );
 
   const recommendedRows = await db.query<FoodRow>(
-    'SELECT * FROM foods WHERE verified = 1 AND upc IS NULL ORDER BY protein DESC LIMIT 3'
+    'SELECT * FROM foods WHERE verified = 1 AND upc IS NULL ORDER BY protein DESC LIMIT 10'
   );
+  const eatenNames = new Set(meals.map(m => m.name.trim().toLowerCase()));
+  const filteredRecommended = recommendedRows
+    .filter(f => !eatenNames.has(f.name.trim().toLowerCase()))
+    .slice(0, 3);
 
   const totals = meals.reduce(
     (acc, m) => {
@@ -178,7 +233,7 @@ async function buildDailySummary(db: DbAdapter, date: string) {
       fat: Math.max(0, Math.round(targetF - totals.f))
     },
     meals: meals.map(formatMeal),
-    recommended: recommendedRows.map(formatFood)
+    recommended: filteredRecommended.map(formatFood)
   };
 }
 
@@ -191,12 +246,143 @@ export function createV1Router(db: DbAdapter): Router {
   });
 
   // -------------------------------------------------------------------------
+  // 0. Authentication (/v1/auth/*) — Real multi-user accounts & sessions
+  // -------------------------------------------------------------------------
+  router.post('/auth/register', async (req, res, next) => {
+    try {
+      const name = String(req.body?.name || '').trim();
+      const email = String(req.body?.email || '').trim().toLowerCase();
+      const password = String(req.body?.password || '');
+
+      if (!name) {
+        res.status(400).json({ error: 'Name is required' });
+        return;
+      }
+      if (!email || !email.includes('@')) {
+        res.status(400).json({ error: 'Valid email is required' });
+        return;
+      }
+      if (password.length < 6) {
+        res.status(400).json({ error: 'Password must be at least 6 characters' });
+        return;
+      }
+
+      const existing = await db.queryOne<{ id: string }>(
+        'SELECT id FROM users WHERE LOWER(email) = LOWER($1)',
+        [email]
+      );
+      if (existing) {
+        res.status(409).json({ error: 'An account with that email already exists' });
+        return;
+      }
+
+      const id = `u_${Date.now()}_${randomBytes(4).toString('hex')}`;
+      const handleBase = email.split('@')[0].replace(/[^a-z0-9]/gi, '').toLowerCase() || 'user';
+      const handle = `@${handleBase}`;
+      const now = new Date().toISOString();
+      const passwordHash = hashPassword(password);
+
+      await db.execute(
+        `INSERT INTO users (
+          id, name, handle, email, password_hash, age, height_cm, weight_kg, target_weight_kg,
+          activity_level, goal_strategy, units, apple_health_sync,
+          target_kcal, target_protein, target_carbs, target_fat, tdee_kcal, updated_at
+        ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19)`,
+        [
+          id,
+          name,
+          handle,
+          email,
+          passwordHash,
+          25,
+          175,
+          75,
+          72,
+          'Moderately Active (4-5x/wk)',
+          'Cut (-0.5 kg/wk)',
+          'Metric (kg / g)',
+          0,
+          2050,
+          150,
+          210,
+          65,
+          2400,
+          now
+        ]
+      );
+
+      const token = await createSession(db, id);
+      const userRow = await db.queryOne<UserRow>('SELECT * FROM users WHERE id = $1', [id]);
+      res.status(201).json({ token, user: userRow ? formatUserProfile(userRow) : null });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.post('/auth/login', async (req, res, next) => {
+    try {
+      const email = String(req.body?.email || '').trim().toLowerCase();
+      const password = String(req.body?.password || '');
+
+      if (!email || !password) {
+        res.status(400).json({ error: 'Email and password are required' });
+        return;
+      }
+
+      const userRow = await db.queryOne<UserRow>(
+        'SELECT * FROM users WHERE LOWER(email) = LOWER($1)',
+        [email]
+      );
+      if (!userRow || !verifyPassword(password, userRow.password_hash)) {
+        res.status(401).json({ error: 'Invalid email or password' });
+        return;
+      }
+
+      const token = await createSession(db, userRow.id);
+      res.json({ token, user: formatUserProfile(userRow) });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.post('/auth/logout', async (req, res, next) => {
+    try {
+      const token = extractBearerToken(req);
+      if (token) {
+        await db.execute('DELETE FROM sessions WHERE token = $1', [token]);
+      }
+      res.json({ ok: true });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.get('/auth/me', async (req, res, next) => {
+    try {
+      const userId = await getAuthenticatedUserId(req, db);
+      if (!userId) {
+        res.status(401).json({ error: 'Not authenticated' });
+        return;
+      }
+      const userRow = await db.queryOne<UserRow>('SELECT * FROM users WHERE id = $1', [userId]);
+      if (!userRow) {
+        res.status(401).json({ error: 'Session user not found' });
+        return;
+      }
+      res.json({ user: formatUserProfile(userRow) });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  // -------------------------------------------------------------------------
   // 1. GET /v1/logs/daily (+ POST / DELETE for full persistence)
   // -------------------------------------------------------------------------
   router.get('/logs/daily', async (req, res, next) => {
     try {
+      const userId = await getRequestUserId(req, db);
       const date = typeof req.query.date === 'string' && req.query.date ? req.query.date : DEFAULT_LOG_DATE;
-      const summary = await buildDailySummary(db, date);
+      const summary = await buildDailySummary(db, userId, date);
       res.json(summary);
     } catch (err) {
       next(err);
@@ -206,13 +392,14 @@ export function createV1Router(db: DbAdapter): Router {
   // 7-day rolling summary for Home mini date rings
   router.get('/logs/week', async (req, res, next) => {
     try {
+      const userId = await getRequestUserId(req, db);
       const endDateStr =
         typeof req.query.endDate === 'string' && req.query.endDate
           ? req.query.endDate
           : DEFAULT_LOG_DATE;
       const days = Math.min(14, Math.max(3, Number(req.query.days) || 7));
       const user = await db.queryOne<UserRow>('SELECT target_kcal FROM users WHERE id = $1', [
-        DEFAULT_USER_ID
+        userId
       ]);
       const targetKcal = Number(user?.target_kcal ?? 2050);
 
@@ -233,7 +420,7 @@ export function createV1Router(db: DbAdapter): Router {
          FROM meal_logs
          WHERE user_id = $1 AND log_date >= $2 AND log_date <= $3
          GROUP BY log_date`,
-        [DEFAULT_USER_ID, startDateStr, endDateStr]
+        [userId, startDateStr, endDateStr]
       );
 
       const byDate = new Map<string, { kcal: number; count: number }>();
@@ -262,6 +449,7 @@ export function createV1Router(db: DbAdapter): Router {
 
   router.post('/logs/daily', async (req, res, next) => {
     try {
+      const userId = await getRequestUserId(req, db);
       const body = req.body ?? {};
       const date = typeof body.logDate === 'string' && body.logDate ? body.logDate : DEFAULT_LOG_DATE;
       const now = new Date();
@@ -281,7 +469,7 @@ export function createV1Router(db: DbAdapter): Router {
         ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)`,
         [
           id,
-          DEFAULT_USER_ID,
+          userId,
           date,
           String(body.time || defaultTime),
           String(body.mealType || 'Meal'),
@@ -297,7 +485,7 @@ export function createV1Router(db: DbAdapter): Router {
         ]
       );
 
-      const summary = await buildDailySummary(db, date);
+      const summary = await buildDailySummary(db, userId, date);
       res.status(201).json({ loggedId: id, ...summary });
     } catch (err) {
       next(err);
@@ -306,12 +494,13 @@ export function createV1Router(db: DbAdapter): Router {
 
   router.delete('/logs/daily/:id', async (req, res, next) => {
     try {
+      const userId = await getRequestUserId(req, db);
       const date = typeof req.query.date === 'string' && req.query.date ? req.query.date : DEFAULT_LOG_DATE;
       await db.execute('DELETE FROM meal_logs WHERE id = $1 AND user_id = $2', [
         req.params.id,
-        DEFAULT_USER_ID
+        userId
       ]);
-      const summary = await buildDailySummary(db, date);
+      const summary = await buildDailySummary(db, userId, date);
       res.json(summary);
     } catch (err) {
       next(err);
@@ -491,12 +680,13 @@ export function createV1Router(db: DbAdapter): Router {
 
       // Recent tab reflects ONLY meals the user has actually logged
       if (tab === 'Recent') {
+        const userId = await getRequestUserId(req, db);
         const recentRows = await db.query<MealRow>(
           `SELECT * FROM meal_logs
            WHERE user_id = $1
            ORDER BY created_at DESC
            LIMIT 40`,
-          [DEFAULT_USER_ID]
+          [userId]
         );
         const seen = new Set<string>();
         const recentItems = recentRows
@@ -625,11 +815,12 @@ export function createV1Router(db: DbAdapter): Router {
   });
 
   // Custom meal recipes
-  router.get('/foods/custom-meals', async (_req, res, next) => {
+  router.get('/foods/custom-meals', async (req, res, next) => {
     try {
+      const userId = await getRequestUserId(req, db);
       const rows = await db.query<Record<string, unknown>>(
         'SELECT * FROM custom_meals WHERE user_id = $1 ORDER BY created_at DESC',
-        [DEFAULT_USER_ID]
+        [userId]
       );
       res.json({
         items: rows.map(r => ({
@@ -669,6 +860,7 @@ export function createV1Router(db: DbAdapter): Router {
         { grams: 0, kcal: 0, p: 0, c: 0, f: 0 }
       );
 
+      const userId = await getRequestUserId(req, db);
       const id = `cm_${Date.now()}`;
       const foodId = `f_custom_${Date.now()}`;
       const now = new Date().toISOString();
@@ -680,7 +872,7 @@ export function createV1Router(db: DbAdapter): Router {
         ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
         [
           id,
-          DEFAULT_USER_ID,
+          userId,
           String(name),
           String(art || 'ph-cooking-pot'),
           JSON.stringify(items),
@@ -783,11 +975,12 @@ export function createV1Router(db: DbAdapter): Router {
   });
 
   // AI Coach Chat endpoints
-  router.get('/ai/coach-chat', async (_req, res, next) => {
+  router.get('/ai/coach-chat', async (req, res, next) => {
     try {
+      const userId = await getRequestUserId(req, db);
       const messages = await db.query<{ id: string; role: string; text: string; created_at: string }>(
         'SELECT id, role, text, created_at FROM coach_messages WHERE user_id = $1 ORDER BY created_at ASC, id ASC',
-        [DEFAULT_USER_ID]
+        [userId]
       );
       res.json({ messages });
     } catch (err) {
@@ -797,6 +990,7 @@ export function createV1Router(db: DbAdapter): Router {
 
   router.post('/ai/coach-chat', async (req, res, next) => {
     try {
+      const userId = await getRequestUserId(req, db);
       const message = String(req.body?.message || '').trim();
       if (!message) {
         res.status(400).json({ error: 'Message text is required' });
@@ -804,13 +998,13 @@ export function createV1Router(db: DbAdapter): Router {
       }
 
       const date = typeof req.body?.date === 'string' && req.body.date ? req.body.date : DEFAULT_LOG_DATE;
-      const summary = await buildDailySummary(db, date);
+      const summary = await buildDailySummary(db, userId, date);
 
       const userMsgId = `cm_${Date.now()}_u`;
       const nowUser = new Date().toISOString();
       await db.execute(
         'INSERT INTO coach_messages (id, user_id, role, text, created_at) VALUES ($1,$2,$3,$4,$5)',
-        [userMsgId, DEFAULT_USER_ID, 'user', message, nowUser]
+        [userMsgId, userId, 'user', message, nowUser]
       );
 
       const replyText = await generateCoachReply(message, summary.remaining, db);
@@ -818,12 +1012,12 @@ export function createV1Router(db: DbAdapter): Router {
       const nowBot = new Date(Date.now() + 5).toISOString();
       await db.execute(
         'INSERT INTO coach_messages (id, user_id, role, text, created_at) VALUES ($1,$2,$3,$4,$5)',
-        [botMsgId, DEFAULT_USER_ID, 'assistant', replyText, nowBot]
+        [botMsgId, userId, 'assistant', replyText, nowBot]
       );
 
       const messages = await db.query<{ id: string; role: string; text: string; created_at: string }>(
         'SELECT id, role, text, created_at FROM coach_messages WHERE user_id = $1 ORDER BY created_at ASC, id ASC',
-        [DEFAULT_USER_ID]
+        [userId]
       );
 
       res.json({ reply: replyText, messages, remaining: summary.remaining });
@@ -832,9 +1026,10 @@ export function createV1Router(db: DbAdapter): Router {
     }
   });
 
-  router.delete('/ai/coach-chat', async (_req, res, next) => {
+  router.delete('/ai/coach-chat', async (req, res, next) => {
     try {
-      await db.execute('DELETE FROM coach_messages WHERE user_id = $1', [DEFAULT_USER_ID]);
+      const userId = await getRequestUserId(req, db);
+      await db.execute('DELETE FROM coach_messages WHERE user_id = $1', [userId]);
       res.json({ messages: [] });
     } catch (err) {
       next(err);
@@ -846,8 +1041,9 @@ export function createV1Router(db: DbAdapter): Router {
   // -------------------------------------------------------------------------
   router.get('/analytics/expenditure', async (req, res, next) => {
     try {
+      const userId = await getRequestUserId(req, db);
       const range = typeof req.query.range === 'string' ? req.query.range : '30d';
-      const user = await db.queryOne<UserRow>('SELECT * FROM users WHERE id = $1', [DEFAULT_USER_ID]);
+      const user = await db.queryOne<UserRow>('SELECT * FROM users WHERE id = $1', [userId]);
       const goal = typeof req.query.goal === 'string' && req.query.goal
         ? req.query.goal
         : user?.goal_strategy || 'Cut (-0.5 kg/wk)';
@@ -860,7 +1056,7 @@ export function createV1Router(db: DbAdapter): Router {
         expenditure_kcal: number;
       }>(
         'SELECT id, log_date, scale_weight_kg, trend_weight_kg, expenditure_kcal FROM weight_logs WHERE user_id = $1 ORDER BY log_date ASC',
-        [DEFAULT_USER_ID]
+        [userId]
       );
 
       const latest = weightRows[weightRows.length - 1];
@@ -915,6 +1111,7 @@ export function createV1Router(db: DbAdapter): Router {
 
   router.post('/analytics/weigh-in', async (req, res, next) => {
     try {
+      const userId = await getRequestUserId(req, db);
       const scaleWeightKg = Number(req.body?.scaleWeightKg);
       if (!Number.isFinite(scaleWeightKg) || scaleWeightKg <= 20 || scaleWeightKg > 350) {
         res.status(400).json({ error: 'Valid scaleWeightKg is required' });
@@ -923,7 +1120,7 @@ export function createV1Router(db: DbAdapter): Router {
 
       const prev = await db.queryOne<{ trend_weight_kg: number; expenditure_kcal: number }>(
         'SELECT trend_weight_kg, expenditure_kcal FROM weight_logs WHERE user_id = $1 ORDER BY log_date DESC LIMIT 1',
-        [DEFAULT_USER_ID]
+        [userId]
       );
 
       const prevTrend = Number(prev?.trend_weight_kg ?? scaleWeightKg);
@@ -936,13 +1133,13 @@ export function createV1Router(db: DbAdapter): Router {
         `INSERT INTO weight_logs (
           id, user_id, log_date, scale_weight_kg, trend_weight_kg, expenditure_kcal, created_at
         ) VALUES ($1,$2,$3,$4,$5,$6,$7)`,
-        [`w_${Date.now()}`, DEFAULT_USER_ID, today, scaleWeightKg, trendWeightKg, expenditureKcal, now]
+        [`w_${Date.now()}`, userId, today, scaleWeightKg, trendWeightKg, expenditureKcal, now]
       );
 
       await db.execute('UPDATE users SET weight_kg = $1, updated_at = $2 WHERE id = $3', [
         trendWeightKg,
         now,
-        DEFAULT_USER_ID
+        userId
       ]);
 
       res.status(201).json({ scaleWeightKg, trendWeightKg, expenditureKcal });
@@ -953,8 +1150,9 @@ export function createV1Router(db: DbAdapter): Router {
 
   router.post('/analytics/apply-checkin', async (req, res, next) => {
     try {
+      const userId = await getRequestUserId(req, db);
       const goal = typeof req.body?.goal === 'string' ? req.body.goal : undefined;
-      const user = await db.queryOne<UserRow>('SELECT * FROM users WHERE id = $1', [DEFAULT_USER_ID]);
+      const user = await db.queryOne<UserRow>('SELECT * FROM users WHERE id = $1', [userId]);
       if (!user) {
         res.status(404).json({ error: 'User not found' });
         return;
@@ -967,10 +1165,10 @@ export function createV1Router(db: DbAdapter): Router {
 
       await db.execute(
         'UPDATE users SET target_kcal = $1, target_carbs = $2, goal_strategy = $3, updated_at = $4 WHERE id = $5',
-        [nextKcal, nextCarbs, nextGoal, now, DEFAULT_USER_ID]
+        [nextKcal, nextCarbs, nextGoal, now, userId]
       );
 
-      const updated = await db.queryOne<UserRow>('SELECT * FROM users WHERE id = $1', [DEFAULT_USER_ID]);
+      const updated = await db.queryOne<UserRow>('SELECT * FROM users WHERE id = $1', [userId]);
       res.json({
         applied: true,
         deltaKcal: 65,
@@ -985,9 +1183,10 @@ export function createV1Router(db: DbAdapter): Router {
   // -------------------------------------------------------------------------
   // 7. GET / PUT /v1/users/profile
   // -------------------------------------------------------------------------
-  router.get('/users/profile', async (_req, res, next) => {
+  router.get('/users/profile', async (req, res, next) => {
     try {
-      const user = await db.queryOne<UserRow>('SELECT * FROM users WHERE id = $1', [DEFAULT_USER_ID]);
+      const userId = await getRequestUserId(req, db);
+      const user = await db.queryOne<UserRow>('SELECT * FROM users WHERE id = $1', [userId]);
       if (!user) {
         res.status(404).json({ error: 'User profile not found' });
         return;
@@ -1000,7 +1199,8 @@ export function createV1Router(db: DbAdapter): Router {
 
   router.put('/users/profile', async (req, res, next) => {
     try {
-      const current = await db.queryOne<UserRow>('SELECT * FROM users WHERE id = $1', [DEFAULT_USER_ID]);
+      const userId = await getRequestUserId(req, db);
+      const current = await db.queryOne<UserRow>('SELECT * FROM users WHERE id = $1', [userId]);
       if (!current) {
         res.status(404).json({ error: 'User profile not found' });
         return;
@@ -1043,11 +1243,11 @@ export function createV1Router(db: DbAdapter): Router {
           Number(b.targetCarbs ?? current.target_carbs),
           Number(b.targetFat ?? current.target_fat),
           now,
-          DEFAULT_USER_ID
+          userId
         ]
       );
 
-      const updated = await db.queryOne<UserRow>('SELECT * FROM users WHERE id = $1', [DEFAULT_USER_ID]);
+      const updated = await db.queryOne<UserRow>('SELECT * FROM users WHERE id = $1', [userId]);
       res.json(updated ? formatUserProfile(updated) : null);
     } catch (err) {
       next(err);

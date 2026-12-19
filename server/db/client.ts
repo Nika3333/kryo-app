@@ -214,5 +214,23 @@ async function initSchema(db: DbAdapter): Promise<void> {
       text TEXT NOT NULL,
       created_at TEXT NOT NULL
     );
+
+    CREATE TABLE IF NOT EXISTS sessions (
+      token TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL,
+      created_at TEXT NOT NULL
+    );
   `);
+
+  // Safe additive column migrations for existing databases
+  for (const colSql of [
+    'ALTER TABLE users ADD COLUMN email TEXT',
+    'ALTER TABLE users ADD COLUMN password_hash TEXT'
+  ]) {
+    try {
+      await db.execRaw(colSql);
+    } catch {
+      // Column already exists
+    }
+  }
 }

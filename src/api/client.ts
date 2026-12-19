@@ -10,10 +10,34 @@ import type {
   WeeklyDaySummary
 } from '../types';
 
+const TOKEN_KEY = 'kryo_auth_token';
+
+export function getAuthToken(): string | null {
+  try {
+    return localStorage.getItem(TOKEN_KEY);
+  } catch {
+    return null;
+  }
+}
+
+export function setAuthToken(token: string | null) {
+  try {
+    if (token) {
+      localStorage.setItem(TOKEN_KEY, token);
+    } else {
+      localStorage.removeItem(TOKEN_KEY);
+    }
+  } catch {
+    // ignore storage errors
+  }
+}
+
 async function request<T>(url: string, options?: RequestInit): Promise<T> {
+  const token = getAuthToken();
   const res = await fetch(url, {
     headers: {
       'Content-Type': 'application/json',
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
       ...(options?.headers || {})
     },
     ...options
@@ -26,6 +50,27 @@ async function request<T>(url: string, options?: RequestInit): Promise<T> {
 }
 
 export const kryoApi = {
+  register(payload: { name: string; email: string; password: string }) {
+    return request<{ token: string; user: UserProfile }>('/v1/auth/register', {
+      method: 'POST',
+      body: JSON.stringify(payload)
+    });
+  },
+
+  login(payload: { email: string; password: string }) {
+    return request<{ token: string; user: UserProfile }>('/v1/auth/login', {
+      method: 'POST',
+      body: JSON.stringify(payload)
+    });
+  },
+
+  logout() {
+    return request<{ ok: boolean }>('/v1/auth/logout', { method: 'POST' });
+  },
+
+  getMe() {
+    return request<{ user: UserProfile }>('/v1/auth/me');
+  },
   getDailyLogs(date?: string) {
     const qs = date ? `?date=${encodeURIComponent(date)}` : '';
     return request<DailyLogsResponse>(`/v1/logs/daily${qs}`);

@@ -7,10 +7,11 @@ import { FoodBadge } from './FoodBadge';
 interface ProfileScreenProps {
   profile: UserProfile;
   onProfileUpdated: (updated: UserProfile) => void;
+  onLogout: () => void;
   onToast: (msg: string) => void;
 }
 
-export function ProfileScreen({ profile, onProfileUpdated, onToast }: ProfileScreenProps) {
+export function ProfileScreen({ profile, onProfileUpdated, onLogout, onToast }: ProfileScreenProps) {
   const [draft, setDraft] = useState<UserProfile>(profile);
   const [editing, setEditing] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -307,6 +308,18 @@ export function ProfileScreen({ profile, onProfileUpdated, onToast }: ProfileScr
           <span className="font-semibold text-obsidian">App Version</span>
           <span className="text-xs font-bold text-slate-400 tabular-nums">v{APP_VERSION}</span>
         </div>
+        {draft.email && (
+          <div className="flex items-center justify-between pt-2 border-t border-slate-100 text-xs">
+            <span className="font-semibold text-obsidian">Account</span>
+            <span className="text-xs text-slate-500 truncate max-w-[190px]">{draft.email}</span>
+          </div>
+        )}
+        <button
+          onClick={onLogout}
+          className="w-full mt-1 py-2.5 rounded-full bg-rose-50 text-rose-600 text-xs font-bold active:scale-95 transition"
+        >
+          Sign Out
+        </button>
       </div>
     </div>
   );
