@@ -196,23 +196,18 @@ export function HomeScreen({
         </div>
       )}
 
-      {/* Vibrant Fire Calorie Hero Card (Kalorio-inspired) */}
-      <div key={`hero-${date}`} className="ios-fade-up hero-calorie-card p-5">
+      {/* Vibrant Blue Hero Calorie Card */}
+      <div key={`hero-${date}`} className="ios-fade-up hero-obsidian-card p-5">
         <div className="flex items-center justify-between gap-4">
           <div>
-            <div className="flex items-center gap-1.5">
-              <div className="w-6 h-6 rounded-full bg-white/20 flex items-center justify-center">
-                <i className="ph-duotone ph-fire text-white text-sm" />
-              </div>
-              <span className="text-xs font-semibold text-white/90">Daily Calories</span>
-            </div>
-            <div className="flex items-baseline gap-2 mt-1.5">
+            <span className="text-xs font-semibold text-white/80">Daily Calories</span>
+            <div className="flex items-baseline gap-2 mt-1">
               <span className="text-[42px] font-extrabold tracking-tight text-white tabular-nums leading-none">
                 {remaining.kcal}
               </span>
-              <span className="text-sm font-semibold text-white/80">left</span>
+              <span className="text-sm font-semibold text-white/75">left</span>
             </div>
-            <div className="text-xs font-medium text-white/80 mt-2 tabular-nums">
+            <div className="text-xs font-medium text-white/75 mt-2 tabular-nums">
               {totals.kcal} / {targets.kcal} kcal
             </div>
           </div>
@@ -220,10 +215,10 @@ export function HomeScreen({
           <div
             className="relative w-20 h-20 rounded-full flex items-center justify-center shrink-0 transition-all duration-500"
             style={{
-              background: `conic-gradient(#FFFFFF ${pctKcal}%, rgba(255,255,255,0.26) ${pctKcal}% 100%)`
+              background: `conic-gradient(#FFFFFF ${pctKcal}%, rgba(255,255,255,0.24) ${pctKcal}% 100%)`
             }}
           >
-            <div className="w-[66px] h-[66px] rounded-full bg-[#F97316] flex flex-col items-center justify-center">
+            <div className="w-[66px] h-[66px] rounded-full bg-cobalt flex flex-col items-center justify-center">
               <span className="text-base font-extrabold text-white tabular-nums leading-none">
                 {pctKcal}%
               </span>
@@ -278,7 +273,10 @@ export function HomeScreen({
                   {food.name.split(',')[0]}
                 </div>
                 <div className="flex items-center gap-1.5 text-[11px] tabular-nums">
-                  <span className="font-bold text-obsidian">{food.kcal} kcal</span>
+                  <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md bg-gradient-to-r from-orange-50 to-rose-50 text-orange-600 font-bold text-[10px] leading-none">
+                    <i className="ph-duotone ph-fire text-[11px] text-rose-500" />
+                    {food.kcal} kcal
+                  </span>
                   <span className="px-1.5 py-0.5 rounded-md bg-violet-50 text-violet-600 font-semibold text-[10px] leading-none">
                     {food.p}g protein
                   </span>
