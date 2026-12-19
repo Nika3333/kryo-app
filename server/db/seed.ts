@@ -50,7 +50,7 @@ export async function seedDatabase(db: DbAdapter): Promise<void> {
       {
         id: 'f1',
         name: 'Chicken Breast, Skinless, Grilled',
-        art: 'ph-drumstick',
+        art: 'ph-fork-knife',
         brand: 'USDA Verified',
         category: 'Verified DB',
         serving: '150g',
@@ -360,6 +360,10 @@ export async function seedDatabase(db: DbAdapter): Promise<void> {
     }
   }
 
+  // Migrate legacy icon token on existing databases
+  await db.execute("UPDATE foods SET art = 'ph-fork-knife' WHERE art = 'ph-drumstick'");
+  await db.execute("UPDATE meal_logs SET art = 'ph-fork-knife' WHERE art = 'ph-drumstick'");
+
   // 3. Seed today's initial meal logs (matching spec totals: 1015 kcal eaten, 1035 left)
   const mealCountRow = await db.queryOne<{ cnt: number | string }>(
     'SELECT COUNT(*) AS cnt FROM meal_logs WHERE user_id = $1',
@@ -453,7 +457,7 @@ export async function seedDatabase(db: DbAdapter): Promise<void> {
   );
   if (Number(customMealCount?.cnt ?? 0) === 0) {
     const items = [
-      { name: 'Chicken Breast, Grilled', art: 'ph-drumstick', grams: 180, kcal: 297, p: 55.8, c: 0, f: 6.5 },
+      { name: 'Chicken Breast, Grilled', art: 'ph-fork-knife', grams: 180, kcal: 297, p: 55.8, c: 0, f: 6.5 },
       { name: 'Hass Avocado Halves', art: 'ph-avocado', grams: 60, kcal: 96, p: 1.2, c: 5.1, f: 8.8 }
     ];
     await db.execute(

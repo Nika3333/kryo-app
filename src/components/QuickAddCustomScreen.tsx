@@ -34,14 +34,14 @@ export function QuickAddCustomScreen({
 }: QuickAddCustomScreenProps) {
   const [prompt, setPrompt] = useState('200g grilled chicken breast and 150g jasmine rice');
   const [parsedItems, setParsedItems] = useState<ParsedNaturalItem[]>([
-    { name: 'Chicken Breast, Grilled', art: 'ph-drumstick', grams: 200, kcal: 330, p: 62, c: 0, f: 7 },
+    { name: 'Chicken Breast, Grilled', art: 'ph-fork-knife', grams: 200, kcal: 330, p: 62, c: 0, f: 7 },
     { name: 'Jasmine Rice, Cooked', art: 'ph-bowl-food', grams: 150, kcal: 195, p: 4, c: 42, f: 0.5 }
   ]);
   const [parsing, setParsing] = useState(false);
 
   const [customMealName, setCustomMealName] = useState('Post-Workout Power Bowl');
   const [customMealItems, setCustomMealItems] = useState<ParsedNaturalItem[]>([
-    { name: 'Chicken Breast, Grilled', art: 'ph-drumstick', grams: 180, kcal: 297, p: 55.8, c: 0, f: 6.5 },
+    { name: 'Chicken Breast, Grilled', art: 'ph-fork-knife', grams: 180, kcal: 297, p: 55.8, c: 0, f: 6.5 },
     { name: 'Hass Avocado Halves', art: 'ph-avocado', grams: 60, kcal: 96, p: 1.2, c: 5.1, f: 8.8 }
   ]);
   const [dbFoods, setDbFoods] = useState<FoodItem[]>([]);

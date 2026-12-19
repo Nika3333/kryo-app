@@ -38,7 +38,7 @@ const NUTRITION_PRESETS: NutritionPreset[] = [
   {
     keywords: ['chicken', 'breast', 'poultry'],
     name: 'Chicken Breast, Grilled',
-    art: 'ph-drumstick',
+    art: 'ph-fork-knife',
     defaultGrams: 150,
     kcalPer100: 165,
     pPer100: 31,
@@ -158,7 +158,7 @@ const NUTRITION_PRESETS: NutritionPreset[] = [
   {
     keywords: ['steak', 'beef', 'sirloin'],
     name: 'Lean Sirloin Steak',
-    art: 'ph-drumstick',
+    art: 'ph-fork-knife',
     defaultGrams: 180,
     kcalPer100: 201,
     pPer100: 27,
@@ -310,7 +310,7 @@ export async function analyzeMealVision(input: {
     return {
       model: 'KRYO Vision Depth v2.4',
       items: [
-        { id: 'ai1', name: 'Chicken Breast, Grilled', art: 'ph-drumstick', confidence: 97, grams: 180, kcalPer100: 165, pPer100: 31.0, cPer100: 0.0, fPer100: 3.6, selected: true },
+        { id: 'ai1', name: 'Chicken Breast, Grilled', art: 'ph-fork-knife', confidence: 97, grams: 180, kcalPer100: 165, pPer100: 31.0, cPer100: 0.0, fPer100: 3.6, selected: true },
         { id: 'ai2', name: 'Steamed Jasmine Rice', art: 'ph-bowl-food', confidence: 95, grams: 160, kcalPer100: 130, pPer100: 2.7, cPer100: 28.2, fPer100: 0.3, selected: true },
         { id: 'ai3', name: 'Steamed Broccoli & Greens', art: 'ph-carrot', confidence: 93, grams: 120, kcalPer100: 35, pPer100: 2.8, cPer100: 7.0, fPer100: 0.4, selected: true }
       ]

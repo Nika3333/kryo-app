@@ -196,7 +196,7 @@ export default function App() {
       const updated = await kryoApi.logMeal({
         logDate: selectedDate,
         name: label,
-        art: items[0]?.art || 'ph-drumstick',
+        art: items[0]?.art || 'ph-fork-knife',
         source,
         mealType: 'Dinner',
         grams: totalGrams,
@@ -325,8 +325,8 @@ export default function App() {
             <div className="h-24 shrink-0" aria-hidden="true" />
           </div>
 
-          {/* Floating Translucent 5-Tab Bottom Navigation Bar */}
-          <nav className="absolute bottom-[max(0.75rem,env(safe-area-inset-bottom))] left-3 right-3 rounded-[28px] bg-white/75 backdrop-blur-xl border border-white/70 shadow-[0_10px_35px_-10px_rgba(9,13,22,0.22)] px-2 pt-1.5 pb-1.5 z-30">
+          {/* Borderless Edge-to-Edge Translucent 5-Tab Bottom Navigation Bar */}
+          <nav className="absolute bottom-0 left-0 right-0 bg-white/85 backdrop-blur-xl px-2 pt-2 pb-[max(0.65rem,env(safe-area-inset-bottom))] z-30">
             <div className="grid grid-cols-5 items-center">
               <button
                 onClick={() => setCurrentScreen('dashboard')}

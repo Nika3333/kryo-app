@@ -63,7 +63,7 @@ test('POST /v1/logs/daily and DELETE /v1/logs/daily/:id persist meal logs', asyn
       method: 'POST',
       body: JSON.stringify({
         name: 'Test Protein Bowl',
-        art: 'ph-drumstick',
+        art: 'ph-fork-knife',
         source: 'VERIFIED DB',
         grams: 250,
         kcal: 350,
