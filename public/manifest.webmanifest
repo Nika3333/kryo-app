@@ -7,8 +7,8 @@
   "scope": "/",
   "display": "standalone",
   "orientation": "portrait",
-  "background_color": "#F4F7FA",
-  "theme_color": "#090D16",
+  "background_color": "#FFFFFF",
+  "theme_color": "#F4F7FA",
   "categories": ["health", "fitness", "food"],
   "icons": [
     {

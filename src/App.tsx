@@ -252,10 +252,10 @@ export default function App() {
   };
 
   return (
-    <div className="min-h-[100dvh] flex flex-col bg-frost text-obsidian">
+    <div className="min-h-full flex flex-col bg-frost text-obsidian">
       {/* Main Mobile / Web Viewport */}
       <main className="flex-1 flex flex-col items-center justify-center md:py-6">
-        <div className="w-full h-[100dvh] md:h-[820px] md:max-w-[412px] bg-frost md:rounded-[32px] md:border-[1.5px] md:border-slate-200 md:shadow-2xl overflow-hidden flex flex-col relative pt-[env(safe-area-inset-top)]">
+        <div className="fixed inset-0 md:relative w-full md:h-[820px] md:max-w-[412px] bg-frost md:rounded-[32px] md:border-[1.5px] md:border-slate-200 md:shadow-2xl overflow-hidden flex flex-col pt-[env(safe-area-inset-top)]">
           {/* Active Screen Viewport */}
           <div className="flex-1 overflow-y-auto phone-scroll bg-frost relative">
             {currentScreen === 'dashboard' && (
@@ -325,7 +325,7 @@ export default function App() {
           </div>
 
           {/* 5-Tab Bottom Navigation Bar */}
-          <nav className="bg-white border-t-[1.5px] border-slate-200 px-3 pt-2 pb-[max(1.25rem,env(safe-area-inset-bottom))] shrink-0 z-20">
+          <nav className="bg-white border-t-[1.5px] border-slate-200 px-3 pt-2 pb-[max(0.75rem,env(safe-area-inset-bottom))] shrink-0 z-20">
             <div className="grid grid-cols-5 items-center">
               <button
                 onClick={() => setCurrentScreen('dashboard')}
