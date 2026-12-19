@@ -1,4 +1,4 @@
-import { BarChart3, BatteryFull, Home, Plus, Search, User, Wifi } from 'lucide-react';
+import { BarChart3, Home, Plus, Search, User } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { kryoApi } from './api/client';
 import { AddMealHubScreen } from './components/AddMealHubScreen';
@@ -58,6 +58,7 @@ const DEFAULT_PROFILE: UserProfile = {
 
 export default function App() {
   const [currentScreen, setCurrentScreen] = useState<ScreenId>('dashboard');
+  const [selectedDate, setSelectedDate] = useState<string>(DEFAULT_DAILY.date);
   const [daily, setDaily] = useState<DailyLogsResponse>(DEFAULT_DAILY);
   const [profile, setProfile] = useState<UserProfile>(DEFAULT_PROFILE);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
@@ -73,83 +74,111 @@ export default function App() {
     }, 2400);
   }, []);
 
-  const refreshData = useCallback(async () => {
+  const refreshData = useCallback(async (dateOverride?: string) => {
+    const targetDate = dateOverride || selectedDate;
     const [dailyData, profileData] = await Promise.all([
-      kryoApi.getDailyLogs(),
+      kryoApi.getDailyLogs(targetDate),
       kryoApi.getUserProfile()
     ]);
     setDaily(dailyData);
     setProfile(profileData);
-  }, []);
+  }, [selectedDate]);
 
   useEffect(() => {
-    refreshData().catch(err => {
+    refreshData(selectedDate).catch(err => {
       console.error('Failed to initialize KRYO data:', err);
+      showToast('Could not reach API server');
     });
-  }, [refreshData]);
+  }, [selectedDate, refreshData, showToast]);
+
+  const handleChangeDate = (deltaDays: number) => {
+    const d = new Date(`${selectedDate}T12:00:00`);
+    d.setDate(d.getDate() + deltaDays);
+    const next = d.toISOString().slice(0, 10);
+    setSelectedDate(next);
+  };
 
   const handleQuickLogFood = async (food: FoodItem, ratio = 1) => {
-    const updated = await kryoApi.logMeal({
-      name: food.name,
-      art: food.art,
-      source: food.verified ? 'VERIFIED DB' : 'CUSTOM',
-      mealType: 'Meal',
-      grams: Math.round((food.servingGrams || 100) * ratio),
-      kcal: Math.round(food.kcal * ratio),
-      p: Math.round(food.p * ratio * 10) / 10,
-      c: Math.round(food.c * ratio * 10) / 10,
-      f: Math.round(food.f * ratio * 10) / 10
-    });
-    setDaily(updated);
-    showToast(`Logged ${food.name}`);
+    try {
+      const updated = await kryoApi.logMeal({
+        logDate: selectedDate,
+        name: food.name,
+        art: food.art,
+        source: food.verified ? 'VERIFIED DB' : 'CUSTOM',
+        mealType: 'Meal',
+        grams: Math.round((food.servingGrams || 100) * ratio),
+        kcal: Math.round(food.kcal * ratio),
+        p: Math.round(food.p * ratio * 10) / 10,
+        c: Math.round(food.c * ratio * 10) / 10,
+        f: Math.round(food.f * ratio * 10) / 10
+      });
+      setDaily(updated);
+      showToast(`Logged ${food.name}`);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Failed to log meal');
+    }
   };
 
   const handleDeleteMeal = async (id: string) => {
-    const updated = await kryoApi.deleteMeal(id, daily.date);
-    setDaily(updated);
-    showToast('Removed meal entry');
+    try {
+      const updated = await kryoApi.deleteMeal(id, selectedDate);
+      setDaily(updated);
+      showToast('Removed meal entry');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Failed to remove meal');
+    }
   };
 
   const handleLogVisionMeal = async (items: VisionDetectedItem[]) => {
     if (items.length === 0) return;
-    const totalGrams = items.reduce((s, i) => s + i.grams, 0);
-    const totalKcal = items.reduce((s, i) => s + Math.round((i.grams / 100) * i.kcalPer100), 0);
-    const totalP = Math.round(items.reduce((s, i) => s + (i.grams / 100) * i.pPer100, 0));
-    const totalC = Math.round(items.reduce((s, i) => s + (i.grams / 100) * i.cPer100, 0));
-    const totalF = Math.round(items.reduce((s, i) => s + (i.grams / 100) * i.fPer100, 0));
+    try {
+      const totalGrams = items.reduce((s, i) => s + i.grams, 0);
+      const totalKcal = items.reduce((s, i) => s + Math.round((i.grams / 100) * i.kcalPer100), 0);
+      const totalP = Math.round(items.reduce((s, i) => s + (i.grams / 100) * i.pPer100, 0));
+      const totalC = Math.round(items.reduce((s, i) => s + (i.grams / 100) * i.cPer100, 0));
+      const totalF = Math.round(items.reduce((s, i) => s + (i.grams / 100) * i.fPer100, 0));
 
-    const updated = await kryoApi.logMeal({
-      name: items.map(c => c.name.split(',')[0].split(' ').slice(-1)[0]).join(' + ') + ' Plate',
-      art: items[0].art || 'ph-fish',
-      source: 'AI VISION',
-      mealType: 'Dinner',
-      grams: totalGrams,
-      kcal: totalKcal,
-      p: totalP,
-      c: totalC,
-      f: totalF
-    });
-    setDaily(updated);
-    setCurrentScreen('dashboard');
-    showToast(`Logged AI plate (${totalKcal} kcal)`);
+      const updated = await kryoApi.logMeal({
+        logDate: selectedDate,
+        name: items.map(c => c.name.split(',')[0].split(' ').slice(-1)[0]).join(' + ') + ' Plate',
+        art: items[0].art || 'ph-fish',
+        source: 'AI VISION',
+        mealType: 'Dinner',
+        grams: totalGrams,
+        kcal: totalKcal,
+        p: totalP,
+        c: totalC,
+        f: totalF
+      });
+      setDaily(updated);
+      setCurrentScreen('dashboard');
+      showToast(`Logged AI plate (${totalKcal} kcal)`);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Failed to log vision meal');
+    }
   };
 
   const handleLogBarcode = async (product: BarcodeProduct, multiplier: number) => {
-    const kcal = Math.round(product.kcal * multiplier);
-    const updated = await kryoApi.logMeal({
-      name: `${product.name} (${multiplier}x)`,
-      art: product.art || 'ph-package',
-      source: 'BARCODE',
-      mealType: 'Snack',
-      grams: Math.round((product.servingGrams || 170) * multiplier),
-      kcal,
-      p: Math.round(product.p * multiplier * 10) / 10,
-      c: Math.round(product.c * multiplier * 10) / 10,
-      f: Math.round(product.f * multiplier * 10) / 10
-    });
-    setDaily(updated);
-    setCurrentScreen('dashboard');
-    showToast(`Added ${product.name} (${kcal} kcal)`);
+    try {
+      const kcal = Math.round(product.kcal * multiplier);
+      const updated = await kryoApi.logMeal({
+        logDate: selectedDate,
+        name: `${product.name} (${multiplier}x)`,
+        art: product.art || 'ph-package',
+        source: 'BARCODE',
+        mealType: 'Snack',
+        grams: Math.round((product.servingGrams || 170) * multiplier),
+        kcal,
+        p: Math.round(product.p * multiplier * 10) / 10,
+        c: Math.round(product.c * multiplier * 10) / 10,
+        f: Math.round(product.f * multiplier * 10) / 10
+      });
+      setDaily(updated);
+      setCurrentScreen('dashboard');
+      showToast(`Added ${product.name} (${kcal} kcal)`);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Failed to log barcode product');
+    }
   };
 
   const handleLogParsedMeal = async (
@@ -157,31 +186,40 @@ export default function App() {
     label: string,
     source: string
   ) => {
-    const totalGrams = items.reduce((s, i) => s + i.grams, 0);
-    const totalKcal = items.reduce((s, i) => s + i.kcal, 0);
-    const totalP = Math.round(items.reduce((s, i) => s + i.p, 0) * 10) / 10;
-    const totalC = Math.round(items.reduce((s, i) => s + i.c, 0) * 10) / 10;
-    const totalF = Math.round(items.reduce((s, i) => s + i.f, 0) * 10) / 10;
+    try {
+      const totalGrams = items.reduce((s, i) => s + i.grams, 0);
+      const totalKcal = items.reduce((s, i) => s + i.kcal, 0);
+      const totalP = Math.round(items.reduce((s, i) => s + i.p, 0) * 10) / 10;
+      const totalC = Math.round(items.reduce((s, i) => s + i.c, 0) * 10) / 10;
+      const totalF = Math.round(items.reduce((s, i) => s + i.f, 0) * 10) / 10;
 
-    const updated = await kryoApi.logMeal({
-      name: label,
-      art: items[0]?.art || 'ph-drumstick',
-      source,
-      mealType: 'Dinner',
-      grams: totalGrams,
-      kcal: totalKcal,
-      p: totalP,
-      c: totalC,
-      f: totalF
-    });
-    setDaily(updated);
-    setCurrentScreen('dashboard');
-    showToast(`Logged ${label} (${totalKcal} kcal)`);
+      const updated = await kryoApi.logMeal({
+        logDate: selectedDate,
+        name: label,
+        art: items[0]?.art || 'ph-drumstick',
+        source,
+        mealType: 'Dinner',
+        grams: totalGrams,
+        kcal: totalKcal,
+        p: totalP,
+        c: totalC,
+        f: totalF
+      });
+      setDaily(updated);
+      setCurrentScreen('dashboard');
+      showToast(`Logged ${label} (${totalKcal} kcal)`);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Failed to log meal');
+    }
   };
 
   const handleSaveAndLogCustomMeal = async (name: string, items: ParsedNaturalItem[]) => {
-    await kryoApi.saveCustomMeal({ name, art: 'ph-cooking-pot', items });
-    await handleLogParsedMeal(items, name, 'CUSTOM MEAL');
+    try {
+      await kryoApi.saveCustomMeal({ name, art: 'ph-cooking-pot', items });
+      await handleLogParsedMeal(items, name, 'CUSTOM MEAL');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Failed to save custom meal');
+    }
   };
 
   const handleQuickLogStaple = async (staple: {
@@ -192,77 +230,32 @@ export default function App() {
     c: number;
     f: number;
   }) => {
-    const updated = await kryoApi.logMeal({
-      name: staple.name,
-      art: staple.art,
-      source: 'STAPLE',
-      mealType: 'Snack',
-      grams: 260,
-      kcal: staple.kcal,
-      p: staple.p,
-      c: staple.c,
-      f: staple.f
-    });
-    setDaily(updated);
-    setCurrentScreen('dashboard');
-    showToast(`Logged ${staple.name} (${staple.kcal} kcal)`);
+    try {
+      const updated = await kryoApi.logMeal({
+        logDate: selectedDate,
+        name: staple.name,
+        art: staple.art,
+        source: 'STAPLE',
+        mealType: 'Snack',
+        grams: 260,
+        kcal: staple.kcal,
+        p: staple.p,
+        c: staple.c,
+        f: staple.f
+      });
+      setDaily(updated);
+      setCurrentScreen('dashboard');
+      showToast(`Logged ${staple.name} (${staple.kcal} kcal)`);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Failed to log staple');
+    }
   };
 
-  const darkStatusHeader =
-    currentScreen === 'ai-photo' ||
-    currentScreen === 'barcode' ||
-    currentScreen === 'ai-coach';
-
   return (
-    <div className="min-h-screen flex flex-col bg-frost text-obsidian">
-      {/* Desktop Web Header (hidden on mobile screens so mobile feels native) */}
-      <header className="hidden md:block sticky top-0 z-40 bg-white/95 backdrop-blur border-b-[1.5px] border-slate-200 px-8 py-3">
-        <div className="max-w-5xl mx-auto flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-2xl bg-obsidian flex items-center justify-center shrink-0 shadow-sm text-cobalt-ice">
-              <i className="ph-duotone ph-snowflake text-[22px]" />
-            </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <h1 className="text-base font-extrabold tracking-tight text-obsidian">KRYO</h1>
-                <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-cobalt-tint text-cobalt border border-cobalt/20">
-                  ADAPTIVE TELEMETRY
-                </span>
-              </div>
-              <p className="text-xs text-slate-500">
-                Calorio Clarity + MacroFactor Expenditure Intelligence
-              </p>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-2">
-            <div className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-frost border border-slate-200 text-[11px] font-mono">
-              <span className="w-2 h-2 rounded-full bg-cobalt-ice" />
-              <span className="font-bold text-obsidian">{daily.remaining.kcal} kcal left</span>
-              <span className="text-slate-300">|</span>
-              <span className="text-cobalt font-bold">{daily.remaining.protein}g P left</span>
-            </div>
-          </div>
-        </div>
-      </header>
-
+    <div className="min-h-[100dvh] flex flex-col bg-frost text-obsidian">
       {/* Main Mobile / Web Viewport */}
       <main className="flex-1 flex flex-col items-center justify-center md:py-6">
-        <div className="w-full h-[100dvh] md:h-[790px] md:max-w-[392px] bg-frost md:rounded-[46px] md:device-frame overflow-hidden flex flex-col relative">
-          {/* Status Bar */}
-          <div
-            className={`h-11 px-7 pt-2 flex items-center justify-between shrink-0 z-20 transition-colors ${
-              darkStatusHeader ? 'bg-obsidian text-white' : 'bg-frost text-obsidian'
-            }`}
-          >
-            <span className="text-xs font-bold tracking-tight">9:41</span>
-            <div className="hidden md:block w-24 h-5 bg-obsidian rounded-full border border-white/10" />
-            <div className="flex items-center gap-1.5 text-xs">
-              <Wifi className="w-3.5 h-3.5 stroke-[2.2]" />
-              <BatteryFull className="w-4 h-4 stroke-[2.2]" />
-            </div>
-          </div>
-
+        <div className="w-full h-[100dvh] md:h-[820px] md:max-w-[412px] bg-frost md:rounded-[32px] md:border-[1.5px] md:border-slate-200 md:shadow-2xl overflow-hidden flex flex-col relative pt-[env(safe-area-inset-top)]">
           {/* Active Screen Viewport */}
           <div className="flex-1 overflow-y-auto phone-scroll bg-frost relative">
             {currentScreen === 'dashboard' && (
@@ -271,10 +264,11 @@ export default function App() {
                 onNavigate={setCurrentScreen}
                 onQuickLogFood={f => handleQuickLogFood(f, 1)}
                 onDeleteMeal={handleDeleteMeal}
+                onChangeDate={handleChangeDate}
               />
             )}
             {currentScreen === 'search' && (
-              <SearchScreen onLogFood={handleQuickLogFood} />
+              <SearchScreen onLogFood={handleQuickLogFood} onToast={showToast} />
             )}
             {currentScreen === 'add-meal' && (
               <AddMealHubScreen
@@ -305,7 +299,9 @@ export default function App() {
             )}
             {currentScreen === 'analytics' && (
               <StatisticsScreen
-                onApplyCheckInSuccess={refreshData}
+                profile={profile}
+                onApplyCheckInSuccess={() => refreshData(selectedDate)}
+                onProfileUpdated={setProfile}
                 onToast={showToast}
               />
             )}
@@ -314,7 +310,7 @@ export default function App() {
                 profile={profile}
                 onProfileUpdated={updated => {
                   setProfile(updated);
-                  refreshData().catch(() => {});
+                  refreshData(selectedDate).catch(() => {});
                 }}
                 onToast={showToast}
               />
@@ -322,13 +318,14 @@ export default function App() {
             {currentScreen === 'ai-coach' && (
               <AICoachScreen
                 remaining={daily.remaining}
+                date={selectedDate}
                 onNavigate={setCurrentScreen}
               />
             )}
           </div>
 
           {/* 5-Tab Bottom Navigation Bar */}
-          <nav className="bg-white border-t-[1.5px] border-slate-200 px-3 pt-2 pb-5 shrink-0 z-20">
+          <nav className="bg-white border-t-[1.5px] border-slate-200 px-3 pt-2 pb-[max(1.25rem,env(safe-area-inset-bottom))] shrink-0 z-20">
             <div className="grid grid-cols-5 items-center">
               <button
                 onClick={() => setCurrentScreen('dashboard')}

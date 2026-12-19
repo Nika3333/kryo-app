@@ -1,5 +1,5 @@
-import { Check, ChevronLeft, ScanBarcode } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { Camera, CameraOff, Check, ChevronLeft, ScanBarcode } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
 import { kryoApi } from '../api/client';
 import type { BarcodeProduct, ScreenId } from '../types';
 import { FoodBadge } from './FoodBadge';
@@ -24,6 +24,79 @@ export function BarcodeScreen({ onNavigate, onLogBarcode }: BarcodeScreenProps) 
   const [multiplier, setMultiplier] = useState(1);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const [cameraActive, setCameraActive] = useState(false);
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const streamRef = useRef<MediaStream | null>(null);
+  const scanTimerRef = useRef<number | null>(null);
+
+  const stopCamera = () => {
+    if (scanTimerRef.current) {
+      window.clearInterval(scanTimerRef.current);
+      scanTimerRef.current = null;
+    }
+    if (streamRef.current) {
+      streamRef.current.getTracks().forEach(t => t.stop());
+      streamRef.current = null;
+    }
+    setCameraActive(false);
+  };
+
+  useEffect(() => {
+    return () => stopCamera();
+  }, []);
+
+  async function toggleCamera() {
+    if (cameraActive) {
+      stopCamera();
+      return;
+    }
+    setError(null);
+    if (!navigator.mediaDevices?.getUserMedia) {
+      setError('Camera not available in this browser. Enter a UPC manually below.');
+      return;
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: { ideal: 'environment' } }
+      });
+      streamRef.current = stream;
+      setCameraActive(true);
+      requestAnimationFrame(() => {
+        if (videoRef.current) {
+          videoRef.current.srcObject = stream;
+          videoRef.current.play().catch(() => {});
+        }
+      });
+
+      const Detector = (window as unknown as {
+        BarcodeDetector?: new (opts: { formats: string[] }) => {
+          detect: (el: HTMLVideoElement) => Promise<Array<{ rawValue?: string }>>;
+        };
+      }).BarcodeDetector;
+
+      if (Detector) {
+        const detector = new Detector({ formats: ['ean_13', 'ean_8', 'upc_a', 'upc_e', 'code_128'] });
+        scanTimerRef.current = window.setInterval(async () => {
+          if (!videoRef.current) return;
+          try {
+            const codes = await detector.detect(videoRef.current);
+            const raw = codes[0]?.rawValue;
+            if (raw) {
+              stopCamera();
+              setUpcInput(raw);
+              lookupUpc(raw);
+            }
+          } catch {
+            // Keep scanning frame
+          }
+        }, 450);
+      } else {
+        setError('Live barcode detection is unavailable on this browser—enter the UPC printed under the barcode.');
+      }
+    } catch {
+      setError('Camera permission denied. Enter the UPC manually below.');
+    }
+  }
 
   async function lookupUpc(code: string) {
     const trimmed = code.trim();
@@ -65,16 +138,30 @@ export function BarcodeScreen({ onNavigate, onLogBarcode }: BarcodeScreenProps) 
             <ScanBarcode className="w-3.5 h-3.5" />
             <span>{loading ? 'SCANNING UPC...' : 'BARCODE LASER · LOCKED'}</span>
           </div>
-          <div className="w-8" />
+          <button
+            onClick={toggleCamera}
+            title={cameraActive ? 'Stop camera' : 'Scan with camera'}
+            className={`w-8 h-8 rounded-full flex items-center justify-center transition ${
+              cameraActive ? 'bg-cobalt text-white' : 'bg-white/15 text-white'
+            }`}
+          >
+            {cameraActive ? <CameraOff className="w-4 h-4" /> : <Camera className="w-4 h-4" />}
+          </button>
         </div>
 
         {/* Laser Frame */}
         <div className="relative w-56 h-32 rounded-2xl border-2 border-cobalt-ice/60 bg-obsidian-slate/70 flex flex-col items-center justify-center mt-5 overflow-hidden">
+          {cameraActive ? (
+            <video ref={videoRef} muted playsInline className="w-full h-full object-cover" />
+          ) : (
+            <>
+              <i className={`ph-duotone ${product?.art || 'ph-package'} text-4xl text-white mb-1`} />
+              <span className="font-mono text-[11px] tracking-widest text-cobalt-ice font-bold">
+                {product?.upc || upcInput}
+              </span>
+            </>
+          )}
           <div className="laser-line absolute left-2 right-2 h-0.5 bg-cobalt-ice shadow-[0_0_12px_#00C2FF]" />
-          <i className={`ph-duotone ${product?.art || 'ph-package'} text-4xl text-white mb-1`} />
-          <span className="font-mono text-[11px] tracking-widest text-cobalt-ice font-bold">
-            {product?.upc || upcInput}
-          </span>
         </div>
 
         {/* Quick Sample UPCs */}

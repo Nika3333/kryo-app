@@ -302,6 +302,109 @@ export function createV1Router(db: DbAdapter): Router {
         return;
       }
 
+      // Live fallback lookup via OpenFoodFacts API for real grocery barcodes
+      try {
+        const offRes = await fetch(
+          `https://world.openfoodfacts.org/api/v2/product/${encodeURIComponent(upc)}.json`,
+          { signal: AbortSignal.timeout(5000) }
+        );
+        if (offRes.ok) {
+          const offData = (await offRes.json()) as {
+            status?: number;
+            product?: {
+              product_name?: string;
+              brands?: string;
+              serving_size?: string;
+              serving_quantity?: number;
+              nutriscore_grade?: string;
+              nutriments?: Record<string, number>;
+            };
+          };
+          const p = offData.product;
+          if (offData.status === 1 && p?.product_name) {
+            const n = p.nutriments || {};
+            const servingGrams = Math.round(Number(p.serving_quantity) || 100);
+            const kcal100 = Number(n['energy-kcal_100g'] ?? n['energy-kcal'] ?? 0);
+            const p100 = Number(n.proteins_100g ?? n.proteins ?? 0);
+            const c100 = Number(n.carbohydrates_100g ?? n.carbohydrates ?? 0);
+            const f100 = Number(n.fat_100g ?? n.fat ?? 0);
+            const fiber100 = Number(n.fiber_100g ?? n.fiber ?? 0);
+            const sugar100 = Number(n.sugars_100g ?? n.sugars ?? 0);
+            const sodium100 = Number(n.sodium_100g ?? 0) * 1000;
+            const factor = servingGrams / 100;
+            const nutriGrade = String(p.nutriscore_grade || 'B').toUpperCase().slice(0, 1);
+
+            const newFood = {
+              id: `bc_${upc}`,
+              name: p.product_name.trim(),
+              art: 'ph-package',
+              brand: (p.brands || 'OPEN FOOD FACTS').split(',')[0].trim().toUpperCase(),
+              category: 'Verified DB',
+              serving: p.serving_size || `${servingGrams}g`,
+              servingGrams,
+              kcal: Math.round(kcal100 * factor),
+              p: Math.round(p100 * factor * 10) / 10,
+              c: Math.round(c100 * factor * 10) / 10,
+              f: Math.round(f100 * factor * 10) / 10,
+              fiber: Math.round(fiber100 * factor * 10) / 10,
+              sugar: Math.round(sugar100 * factor * 10) / 10,
+              sodium: Math.round(sodium100 * factor),
+              nutriGrade
+            };
+
+            await db.execute(
+              `INSERT INTO foods (
+                id, name, art, brand, category, serving, serving_grams,
+                kcal, protein, carbs, fat, fiber, potassium, iron, verified,
+                upc, nutri_grade, sugar, sodium, created_at
+              ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20)`,
+              [
+                newFood.id,
+                newFood.name,
+                newFood.art,
+                newFood.brand,
+                newFood.category,
+                newFood.serving,
+                newFood.servingGrams,
+                newFood.kcal,
+                newFood.p,
+                newFood.c,
+                newFood.f,
+                newFood.fiber,
+                0,
+                0,
+                1,
+                upc,
+                newFood.nutriGrade,
+                newFood.sugar,
+                newFood.sodium,
+                new Date().toISOString()
+              ]
+            ).catch(() => {});
+
+            res.json({
+              upc,
+              brand: newFood.brand,
+              name: newFood.name,
+              art: newFood.art,
+              servingSize: newFood.serving,
+              servingGrams: newFood.servingGrams,
+              nutriGrade: newFood.nutriGrade,
+              kcal: newFood.kcal,
+              p: newFood.p,
+              c: newFood.c,
+              f: newFood.f,
+              fiber: newFood.fiber,
+              sugar: newFood.sugar,
+              sodium: newFood.sodium
+            });
+            return;
+          }
+        }
+      } catch {
+        // Offline or OpenFoodFacts timeout — fall through to 404 with sample UPCs
+      }
+
       // Return all seeded sample UPCs in error hint for easy testing
       const samples = await db.query<{ upc: string; name: string }>(
         'SELECT upc, name FROM foods WHERE upc IS NOT NULL'
@@ -345,13 +448,69 @@ export function createV1Router(db: DbAdapter): Router {
         `SELECT * FROM foods ${whereClause} ORDER BY verified DESC, name ASC`,
         params
       );
+      const countRow = await db.queryOne<{ cnt: number | string }>(
+        'SELECT COUNT(*) AS cnt FROM foods WHERE verified = 1'
+      );
+      const verifiedCount = Number(countRow?.cnt ?? rows.length);
 
       res.json({
         query: q,
         tab,
-        totalVerifiedLabel: '4.2M+ VERIFIED',
+        totalVerifiedLabel: `${verifiedCount} VERIFIED`,
+        verifiedCount,
         items: rows.map(formatFood)
       });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  // Create custom food item directly in DB
+  router.post('/foods', async (req, res, next) => {
+    try {
+      const b = req.body ?? {};
+      const name = String(b.name || '').trim();
+      if (!name) {
+        res.status(400).json({ error: 'Food name is required' });
+        return;
+      }
+
+      const id = `f_custom_${Date.now()}`;
+      const servingGrams = Math.max(1, Number(b.servingGrams || 100));
+      const now = new Date().toISOString();
+
+      await db.execute(
+        `INSERT INTO foods (
+          id, name, art, brand, category, serving, serving_grams,
+          kcal, protein, carbs, fat, fiber, potassium, iron, verified,
+          upc, nutri_grade, sugar, sodium, created_at
+        ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20)`,
+        [
+          id,
+          name,
+          String(b.art || 'ph-bowl-food'),
+          String(b.brand || 'Custom Entry'),
+          'Custom',
+          String(b.serving || `${servingGrams}g`),
+          servingGrams,
+          Math.round(Number(b.kcal || 0)),
+          Math.round(Number(b.p || 0) * 10) / 10,
+          Math.round(Number(b.c || 0) * 10) / 10,
+          Math.round(Number(b.f || 0) * 10) / 10,
+          Math.round(Number(b.fiber || 0) * 10) / 10,
+          Math.round(Number(b.potassium || 0)),
+          Math.round(Number(b.iron || 0) * 10) / 10,
+          0,
+          null,
+          'B',
+          0,
+          0,
+          now
+        ]
+      );
+
+      const created = await db.queryOne<FoodRow>('SELECT * FROM foods WHERE id = $1', [id]);
+      res.status(201).json(created ? formatFood(created) : { id, name });
     } catch (err) {
       next(err);
     }
@@ -560,6 +719,15 @@ export function createV1Router(db: DbAdapter): Router {
       );
 
       res.json({ reply: replyText, messages, remaining: summary.remaining });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.delete('/ai/coach-chat', async (_req, res, next) => {
+    try {
+      await db.execute('DELETE FROM coach_messages WHERE user_id = $1', [DEFAULT_USER_ID]);
+      res.json({ messages: [] });
     } catch (err) {
       next(err);
     }

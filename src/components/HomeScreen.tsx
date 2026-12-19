@@ -1,4 +1,4 @@
-import { Plus, Sparkles, Trash2 } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Plus, Sparkles, Trash2 } from 'lucide-react';
 import type { DailyLogsResponse, FoodItem, ScreenId } from '../types';
 import { FoodBadge } from './FoodBadge';
 
@@ -7,13 +7,15 @@ interface HomeScreenProps {
   onNavigate: (screen: ScreenId) => void;
   onQuickLogFood: (food: FoodItem) => void;
   onDeleteMeal: (id: string) => void;
+  onChangeDate: (deltaDays: number) => void;
 }
 
 export function HomeScreen({
   daily,
   onNavigate,
   onQuickLogFood,
-  onDeleteMeal
+  onDeleteMeal,
+  onChangeDate
 }: HomeScreenProps) {
   const { targets, totals, remaining, meals, recommended, date } = daily;
 
@@ -36,11 +38,27 @@ export function HomeScreen({
             <i className="ph-duotone ph-snowflake text-lg" />
           </div>
           <div>
-            <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-slate-400 block leading-none">
-              {formattedDate} · HOME
-            </span>
+            <div className="flex items-center gap-1">
+              <button
+                onClick={() => onChangeDate(-1)}
+                aria-label="Previous day"
+                className="w-5 h-5 rounded-md hover:bg-slate-200/70 flex items-center justify-center text-slate-500"
+              >
+                <ChevronLeft className="w-3.5 h-3.5" />
+              </button>
+              <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-slate-500 leading-none">
+                {formattedDate}
+              </span>
+              <button
+                onClick={() => onChangeDate(1)}
+                aria-label="Next day"
+                className="w-5 h-5 rounded-md hover:bg-slate-200/70 flex items-center justify-center text-slate-500"
+              >
+                <ChevronRight className="w-3.5 h-3.5" />
+              </button>
+            </div>
             <h2 className="text-lg font-extrabold tracking-tight text-obsidian leading-tight">
-              Today’s Summary
+              {date === new Date().toISOString().slice(0, 10) ? 'Today’s Summary' : 'Daily Summary'}
             </h2>
           </div>
         </div>

@@ -69,9 +69,45 @@ export const kryoApi = {
 
   searchFoods(q: string, tab: string) {
     const params = new URLSearchParams({ q, tab });
-    return request<{ query: string; tab: string; totalVerifiedLabel: string; items: FoodItem[] }>(
-      `/v1/foods/search?${params.toString()}`
-    );
+    return request<{
+      query: string;
+      tab: string;
+      totalVerifiedLabel: string;
+      verifiedCount?: number;
+      items: FoodItem[];
+    }>(`/v1/foods/search?${params.toString()}`);
+  },
+
+  createFood(payload: {
+    name: string;
+    brand?: string;
+    art?: string;
+    servingGrams: number;
+    kcal: number;
+    p: number;
+    c: number;
+    f: number;
+  }) {
+    return request<FoodItem>('/v1/foods', {
+      method: 'POST',
+      body: JSON.stringify(payload)
+    });
+  },
+
+  getCustomMeals() {
+    return request<{
+      items: Array<{
+        id: string;
+        name: string;
+        art: string;
+        items: ParsedNaturalItem[];
+        totalGrams: number;
+        totalKcal: number;
+        totalProtein: number;
+        totalCarbs: number;
+        totalFat: number;
+      }>;
+    }>('/v1/foods/custom-meals');
   },
 
   saveCustomMeal(payload: { name: string; art?: string; items: ParsedNaturalItem[] }) {
@@ -104,6 +140,12 @@ export const kryoApi = {
     return request<{ reply: string; messages: CoachMessage[] }>('/v1/ai/coach-chat', {
       method: 'POST',
       body: JSON.stringify({ message, date })
+    });
+  },
+
+  clearCoachChat() {
+    return request<{ messages: CoachMessage[] }>('/v1/ai/coach-chat', {
+      method: 'DELETE'
     });
   },
 

@@ -47,6 +47,15 @@ export function ProfileScreen({ profile, onProfileUpdated, onToast }: ProfileScr
     onToast(`Switched to ${nextUnits}`);
   }
 
+  const isImperial = draft.units.includes('Imperial');
+  const displayWeight = (kg: number) =>
+    isImperial ? `${(kg * 2.20462).toFixed(1)}lb` : `${kg}kg`;
+  const displayHeight = (cm: number) => {
+    if (!isImperial) return `${cm}cm`;
+    const totalIn = Math.round(cm / 2.54);
+    return `${Math.floor(totalIn / 12)}'${totalIn % 12}"`;
+  };
+
   const initials = draft.name
     .split(' ')
     .map(w => w[0])
@@ -96,17 +105,37 @@ export function ProfileScreen({ profile, onProfileUpdated, onToast }: ProfileScr
           </div>
           <div className="min-w-0 flex-1">
             {editing ? (
-              <input
-                type="text"
-                value={draft.name}
-                onChange={e => setDraft({ ...draft, name: e.target.value })}
-                className="w-full px-2.5 py-1 rounded-lg bg-white/10 border border-white/20 text-sm font-bold text-white"
-              />
+              <div className="space-y-1.5">
+                <input
+                  type="text"
+                  value={draft.name}
+                  onChange={e => setDraft({ ...draft, name: e.target.value })}
+                  className="w-full px-2.5 py-1 rounded-lg bg-white/10 border border-white/20 text-sm font-bold text-white"
+                />
+                <input
+                  type="text"
+                  value={draft.handle}
+                  onChange={e => setDraft({ ...draft, handle: e.target.value })}
+                  className="w-full px-2.5 py-1 rounded-lg bg-white/10 border border-white/20 text-[11px] font-mono text-cobalt-ice"
+                />
+                <select
+                  value={draft.activityLevel}
+                  onChange={e => setDraft({ ...draft, activityLevel: e.target.value })}
+                  className="w-full px-2 py-1 rounded-lg bg-obsidian-slate border border-white/20 text-[11px] text-white"
+                >
+                  <option>Sedentary (desk job)</option>
+                  <option>Lightly Active (1-3x/wk)</option>
+                  <option>Moderately Active (4-5x/wk)</option>
+                  <option>Very Active (6-7x/wk)</option>
+                </select>
+              </div>
             ) : (
-              <h3 className="text-base font-extrabold text-white">{draft.name}</h3>
+              <>
+                <h3 className="text-base font-extrabold text-white">{draft.name}</h3>
+                <p className="text-xs font-mono text-cobalt-ice">{draft.handle} · KRYO PRO</p>
+                <p className="text-[11px] text-slate-400 mt-0.5">{draft.activityLevel}</p>
+              </>
             )}
-            <p className="text-xs font-mono text-cobalt-ice">{draft.handle} · KRYO PRO</p>
-            <p className="text-[11px] text-slate-400 mt-0.5">{draft.activityLevel}</p>
           </div>
         </div>
 
@@ -134,7 +163,9 @@ export function ProfileScreen({ profile, onProfileUpdated, onToast }: ProfileScr
                 className="w-full mt-0.5 bg-white/10 rounded text-center text-xs font-extrabold text-white"
               />
             ) : (
-              <div className="text-xs font-extrabold text-white mt-0.5">{draft.heightCm}cm</div>
+              <div className="text-xs font-extrabold text-white mt-0.5">
+                {displayHeight(draft.heightCm)}
+              </div>
             )}
           </div>
           <div className="p-2 rounded-xl bg-white/[0.06]">
@@ -149,7 +180,7 @@ export function ProfileScreen({ profile, onProfileUpdated, onToast }: ProfileScr
               />
             ) : (
               <div className="text-xs font-extrabold text-cobalt-ice mt-0.5">
-                {draft.weightKg}kg
+                {displayWeight(draft.weightKg)}
               </div>
             )}
           </div>
@@ -165,7 +196,7 @@ export function ProfileScreen({ profile, onProfileUpdated, onToast }: ProfileScr
               />
             ) : (
               <div className="text-xs font-extrabold text-white mt-0.5">
-                {draft.targetWeightKg}kg
+                {displayWeight(draft.targetWeightKg)}
               </div>
             )}
           </div>

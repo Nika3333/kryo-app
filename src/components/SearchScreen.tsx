@@ -6,37 +6,73 @@ import { FoodBadge } from './FoodBadge';
 
 interface SearchScreenProps {
   onLogFood: (food: FoodItem, ratio: number) => void;
+  onToast: (msg: string) => void;
 }
 
 const TABS = ['Recent', 'Verified DB', 'Custom'] as const;
 
-export function SearchScreen({ onLogFood }: SearchScreenProps) {
+export function SearchScreen({ onLogFood, onToast }: SearchScreenProps) {
   const [query, setQuery] = useState('');
   const [tab, setTab] = useState<(typeof TABS)[number]>('Recent');
   const [foods, setFoods] = useState<FoodItem[]>([]);
+  const [verifiedLabel, setVerifiedLabel] = useState('VERIFIED DB');
   const [loading, setLoading] = useState(false);
   const [selectedFood, setSelectedFood] = useState<FoodItem | null>(null);
   const [detailUnitMode, setDetailUnitMode] = useState<'serving' | '100g'>('serving');
+  const [showNewForm, setShowNewForm] = useState(false);
+  const [newFood, setNewFood] = useState({
+    name: '',
+    brand: '',
+    servingGrams: '100',
+    kcal: '',
+    p: '',
+    c: '',
+    f: ''
+  });
+
+  const loadFoods = (q: string, t: string) => {
+    setLoading(true);
+    return kryoApi
+      .searchFoods(q, t)
+      .then(res => {
+        setFoods(res.items);
+        setVerifiedLabel(res.totalVerifiedLabel);
+      })
+      .catch(() => {})
+      .finally(() => setLoading(false));
+  };
 
   useEffect(() => {
-    let active = true;
-    setLoading(true);
     const timer = setTimeout(() => {
-      kryoApi
-        .searchFoods(query, tab)
-        .then(res => {
-          if (active) setFoods(res.items);
-        })
-        .catch(() => {})
-        .finally(() => {
-          if (active) setLoading(false);
-        });
+      loadFoods(query, tab);
     }, 120);
-    return () => {
-      active = false;
-      clearTimeout(timer);
-    };
+    return () => clearTimeout(timer);
   }, [query, tab]);
+
+  const handleCreateFood = async () => {
+    if (!newFood.name.trim() || !newFood.kcal) {
+      onToast('Enter at least name and calories');
+      return;
+    }
+    try {
+      await kryoApi.createFood({
+        name: newFood.name.trim(),
+        brand: newFood.brand.trim() || 'Custom Entry',
+        servingGrams: Number(newFood.servingGrams) || 100,
+        kcal: Number(newFood.kcal) || 0,
+        p: Number(newFood.p) || 0,
+        c: Number(newFood.c) || 0,
+        f: Number(newFood.f) || 0
+      });
+      setNewFood({ name: '', brand: '', servingGrams: '100', kcal: '', p: '', c: '', f: '' });
+      setShowNewForm(false);
+      setTab('Custom');
+      await loadFoods(query, 'Custom');
+      onToast('Added custom food to database');
+    } catch (err) {
+      onToast(err instanceof Error ? err.message : 'Failed to create food');
+    }
+  };
 
   const detailRatio =
     selectedFood && detailUnitMode === '100g'
@@ -52,12 +88,86 @@ export function SearchScreen({ onLogFood }: SearchScreenProps) {
     <div className="p-4 pb-8 space-y-4 bg-frost min-h-full relative">
       {/* ZONE A: SEARCH & 3-SEGMENT FILTER */}
       <div className="space-y-3">
-        <div className="flex items-center justify-between">
+        <div className="flex items-center justify-between gap-2">
           <h2 className="text-xl font-extrabold tracking-tight text-obsidian">Search</h2>
-          <span className="text-[11px] font-mono font-bold px-2.5 py-0.5 rounded-full bg-cobalt-tint text-cobalt">
-            4.2M+ VERIFIED
-          </span>
+          <div className="flex items-center gap-1.5">
+            <span className="text-[10px] font-mono font-bold px-2.5 py-1 rounded-full bg-cobalt-tint text-cobalt">
+              {verifiedLabel}
+            </span>
+            <button
+              onClick={() => setShowNewForm(v => !v)}
+              className="px-2.5 py-1 rounded-full bg-obsidian text-white text-[10px] font-bold flex items-center gap-1"
+            >
+              <Plus className="w-3 h-3" />
+              <span>{showNewForm ? 'Close' : 'New'}</span>
+            </button>
+          </div>
         </div>
+
+        {showNewForm && (
+          <div className="segment-card p-3.5 space-y-2.5 border-cobalt">
+            <div className="text-xs font-extrabold text-obsidian">Add Custom Food</div>
+            <input
+              type="text"
+              placeholder="Food name (e.g. Turkey Wrap)"
+              value={newFood.name}
+              onChange={e => setNewFood({ ...newFood, name: e.target.value })}
+              className="w-full px-3 py-2 rounded-xl bg-frost border border-slate-200 text-xs font-semibold text-obsidian focus:outline-none focus:border-cobalt"
+            />
+            <div className="grid grid-cols-2 gap-2">
+              <input
+                type="text"
+                placeholder="Brand (optional)"
+                value={newFood.brand}
+                onChange={e => setNewFood({ ...newFood, brand: e.target.value })}
+                className="px-3 py-2 rounded-xl bg-frost border border-slate-200 text-xs text-obsidian"
+              />
+              <input
+                type="number"
+                placeholder="Serving (g)"
+                value={newFood.servingGrams}
+                onChange={e => setNewFood({ ...newFood, servingGrams: e.target.value })}
+                className="px-3 py-2 rounded-xl bg-frost border border-slate-200 text-xs font-mono text-obsidian"
+              />
+            </div>
+            <div className="grid grid-cols-4 gap-1.5">
+              <input
+                type="number"
+                placeholder="kcal"
+                value={newFood.kcal}
+                onChange={e => setNewFood({ ...newFood, kcal: e.target.value })}
+                className="px-2 py-2 rounded-xl bg-frost border border-slate-200 text-xs font-mono text-obsidian text-center"
+              />
+              <input
+                type="number"
+                placeholder="P (g)"
+                value={newFood.p}
+                onChange={e => setNewFood({ ...newFood, p: e.target.value })}
+                className="px-2 py-2 rounded-xl bg-frost border border-slate-200 text-xs font-mono text-cobalt text-center"
+              />
+              <input
+                type="number"
+                placeholder="C (g)"
+                value={newFood.c}
+                onChange={e => setNewFood({ ...newFood, c: e.target.value })}
+                className="px-2 py-2 rounded-xl bg-frost border border-slate-200 text-xs font-mono text-obsidian text-center"
+              />
+              <input
+                type="number"
+                placeholder="F (g)"
+                value={newFood.f}
+                onChange={e => setNewFood({ ...newFood, f: e.target.value })}
+                className="px-2 py-2 rounded-xl bg-frost border border-slate-200 text-xs font-mono text-obsidian text-center"
+              />
+            </div>
+            <button
+              onClick={handleCreateFood}
+              className="w-full py-2 rounded-xl bg-cobalt text-white text-xs font-bold hover:bg-cobalt-deep transition"
+            >
+              Save Food to Database
+            </button>
+          </div>
+        )}
 
         <div className="relative">
           <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />

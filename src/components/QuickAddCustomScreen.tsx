@@ -45,25 +45,61 @@ export function QuickAddCustomScreen({
     { name: 'Hass Avocado Halves', art: 'ph-avocado', grams: 60, kcal: 96, p: 1.2, c: 5.1, f: 8.8 }
   ]);
   const [dbFoods, setDbFoods] = useState<FoodItem[]>([]);
+  const [savedMeals, setSavedMeals] = useState<
+    Array<{
+      id: string;
+      name: string;
+      art: string;
+      items: ParsedNaturalItem[];
+      totalGrams: number;
+      totalKcal: number;
+    }>
+  >([]);
   const [showIngredientPicker, setShowIngredientPicker] = useState(false);
+  const [parseError, setParseError] = useState<string | null>(null);
 
   useEffect(() => {
     kryoApi
       .searchFoods('', 'Verified DB')
       .then(res => setDbFoods(res.items))
       .catch(() => {});
+    kryoApi
+      .getCustomMeals()
+      .then(res => setSavedMeals(res.items))
+      .catch(() => {});
   }, []);
 
   async function handleParsePrompt() {
     if (!prompt.trim()) return;
     setParsing(true);
+    setParseError(null);
     try {
       const res = await kryoApi.parseNaturalLog(prompt);
       setParsedItems(res.items);
+    } catch (err) {
+      setParseError(err instanceof Error ? err.message : 'Could not parse meal');
     } finally {
       setParsing(false);
     }
   }
+
+  const adjustCustomIngredientGrams = (idx: number, delta: number) => {
+    setCustomMealItems(prev =>
+      prev.map((item, i) => {
+        if (i !== idx) return item;
+        const nextGrams = Math.max(10, item.grams + delta);
+        const ratio = nextGrams / Math.max(1, item.grams);
+        return {
+          ...item,
+          grams: nextGrams,
+          kcal: Math.round(item.kcal * ratio),
+          p: Math.round(item.p * ratio * 10) / 10,
+          c: Math.round(item.c * ratio * 10) / 10,
+          f: Math.round(item.f * ratio * 10) / 10
+        };
+      })
+    );
+  };
 
   const totalQuickKcal = parsedItems.reduce((s, i) => s + i.kcal, 0);
   const totalCustomKcal = customMealItems.reduce((s, i) => s + i.kcal, 0);
@@ -150,6 +186,10 @@ export function QuickAddCustomScreen({
           <span className="text-cobalt-ice font-bold shrink-0">{totalQuickKcal} kcal</span>
         </div>
 
+        {parseError && (
+          <div className="text-[11px] font-mono text-cobalt-ice">{parseError}</div>
+        )}
+
         <button
           disabled={parsedItems.length === 0}
           onClick={() =>
@@ -192,13 +232,25 @@ export function QuickAddCustomScreen({
                 <i className={`ph-duotone ${item.art} text-cobalt text-base shrink-0`} />
                 <span className="font-semibold text-obsidian truncate">{item.name}</span>
               </div>
-              <div className="flex items-center gap-2 shrink-0">
-                <span className="font-mono text-[11px] text-slate-600">
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  onClick={() => adjustCustomIngredientGrams(idx, -10)}
+                  className="w-5 h-5 rounded bg-white border border-slate-200 text-obsidian font-mono text-[10px] font-bold"
+                >
+                  -
+                </button>
+                <span className="font-mono text-[11px] text-slate-600 min-w-[70px] text-center">
                   {item.grams}g · <strong>{item.kcal}</strong>
                 </span>
                 <button
+                  onClick={() => adjustCustomIngredientGrams(idx, 10)}
+                  className="w-5 h-5 rounded bg-white border border-slate-200 text-obsidian font-mono text-[10px] font-bold"
+                >
+                  +
+                </button>
+                <button
                   onClick={() => removeCustomIngredient(idx)}
-                  className="text-slate-400 hover:text-obsidian"
+                  className="text-slate-400 hover:text-obsidian ml-0.5"
                 >
                   <Trash2 className="w-3.5 h-3.5" />
                 </button>
@@ -240,6 +292,36 @@ export function QuickAddCustomScreen({
           Save &amp; Log Custom Meal ({totalCustomKcal} kcal)
         </button>
       </div>
+
+      {/* Saved Custom Recipes */}
+      {savedMeals.length > 0 && (
+        <div className="space-y-2 pt-1">
+          <h3 className="text-xs font-mono font-bold uppercase tracking-wider text-slate-500 px-1">
+            Saved Recipes
+          </h3>
+          <div className="space-y-2">
+            {savedMeals.map(recipe => (
+              <div key={recipe.id} className="segment-card p-2.5 flex items-center justify-between gap-2.5">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <FoodBadge art={recipe.art} sizeClass="w-10 h-10" iconSize="text-xl" />
+                  <div className="min-w-0">
+                    <div className="text-xs font-bold text-obsidian truncate">{recipe.name}</div>
+                    <div className="text-[10px] font-mono text-slate-500">
+                      {recipe.totalGrams}g · {recipe.totalKcal} kcal
+                    </div>
+                  </div>
+                </div>
+                <button
+                  onClick={() => onLogParsedMeal(recipe.items, recipe.name, 'CUSTOM MEAL')}
+                  className="px-3 py-1.5 rounded-xl bg-cobalt text-white text-[11px] font-bold hover:bg-cobalt-deep transition shrink-0"
+                >
+                  Log
+                </button>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* ZONE C: 1-TAP STAPLES */}
       <div className="space-y-2 pt-1">

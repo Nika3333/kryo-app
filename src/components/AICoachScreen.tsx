@@ -1,10 +1,11 @@
-import { ChevronLeft, Send, Sparkles } from 'lucide-react';
+import { ChevronLeft, Send, Sparkles, Trash2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { kryoApi } from '../api/client';
 import type { CoachMessage, ScreenId } from '../types';
 
 interface AICoachScreenProps {
   remaining: { kcal: number; protein: number };
+  date: string;
   onNavigate: (screen: ScreenId) => void;
 }
 
@@ -14,29 +15,42 @@ const QUICK_TOPICS = [
   'How to hit fiber goal?'
 ];
 
-export function AICoachScreen({ remaining, onNavigate }: AICoachScreenProps) {
+export function AICoachScreen({ remaining, date, onNavigate }: AICoachScreenProps) {
   const [messages, setMessages] = useState<CoachMessage[]>([]);
   const [input, setInput] = useState('');
   const [sending, setSending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     kryoApi
       .getCoachChat()
       .then(res => setMessages(res.messages))
-      .catch(() => {});
+      .catch(() => setError('Could not load chat history'));
   }, []);
 
   async function sendPrompt(preset?: string) {
     const text = (preset ?? input).trim();
     if (!text || sending) return;
     setSending(true);
+    setError(null);
     if (!preset) setInput('');
 
     try {
-      const res = await kryoApi.sendCoachMessage(text);
+      const res = await kryoApi.sendCoachMessage(text, date);
       setMessages(res.messages);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to send message');
     } finally {
       setSending(false);
+    }
+  }
+
+  async function handleClearChat() {
+    try {
+      await kryoApi.clearCoachChat();
+      setMessages([]);
+    } catch {
+      setError('Could not clear chat');
     }
   }
 
@@ -59,9 +73,18 @@ export function AICoachScreen({ remaining, onNavigate }: AICoachScreenProps) {
               <h2 className="text-base font-extrabold leading-tight">Ask AI Nutrition Coach</h2>
             </div>
           </div>
-          <span className="px-2.5 py-1 rounded-full bg-cobalt/25 border border-cobalt-ice/30 text-cobalt-ice font-mono text-[10px] font-bold">
-            ONLINE
-          </span>
+          <div className="flex items-center gap-1.5">
+            <span className="px-2.5 py-1 rounded-full bg-cobalt/25 border border-cobalt-ice/30 text-cobalt-ice font-mono text-[10px] font-bold">
+              ONLINE
+            </span>
+            <button
+              onClick={handleClearChat}
+              title="Clear chat"
+              className="w-7 h-7 rounded-full bg-white/10 text-slate-300 hover:text-white flex items-center justify-center"
+            >
+              <Trash2 className="w-3.5 h-3.5" />
+            </button>
+          </div>
         </div>
 
         <div className="p-2.5 rounded-xl bg-white/[0.07] border border-white/10 flex items-center justify-between text-[11px] font-mono">
@@ -75,6 +98,16 @@ export function AICoachScreen({ remaining, onNavigate }: AICoachScreenProps) {
 
       {/* ZONE B: CONVERSATIONAL MESSAGE STREAM */}
       <div className="flex-1 p-4 space-y-3 overflow-y-auto phone-scroll">
+        {error && (
+          <div className="segment-card p-2.5 text-xs font-semibold text-obsidian bg-cobalt-soft border-cobalt/30">
+            {error}
+          </div>
+        )}
+        {messages.length === 0 && !error && (
+          <div className="segment-card p-4 text-center text-xs text-slate-500">
+            Ask anything about your remaining {remaining.kcal.toLocaleString()} kcal or meal ideas.
+          </div>
+        )}
         {messages.map(msg =>
           msg.role === 'user' ? (
             <div key={msg.id} className="flex justify-end">

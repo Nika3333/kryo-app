@@ -109,7 +109,7 @@ test('GET /v1/foods/barcode/:upc returns seeded barcode product and 404 on unkno
   assert.equal(found.data.brand, 'NORDIC DAIRY LABS');
   assert.equal(found.data.kcal, 110);
 
-  const missing = await apiJson<{ error: string }>('/v1/foods/barcode/999999999999');
+  const missing = await apiJson<{ error: string }>('/v1/foods/barcode/000000000000000000');
   assert.equal(missing.status, 404);
 });
 
