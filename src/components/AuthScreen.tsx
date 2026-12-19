@@ -105,7 +105,7 @@ export function AuthScreen({ onAuthenticated }: AuthScreenProps) {
       <div className="w-full max-w-[390px] space-y-4 ios-fade-up">
         {/* Brand Header */}
         <div className="text-center space-y-2">
-          <div className="w-16 h-16 mx-auto rounded-[22px] bg-gradient-to-br from-emerald-500 to-teal-400 text-white flex items-center justify-center shadow-lg">
+          <div className="w-16 h-16 mx-auto rounded-[22px] bg-gradient-to-br from-green-600 via-green-500 to-lime-400 text-white flex items-center justify-center shadow-lg">
             <i className="ph-duotone ph-plant text-4xl" />
           </div>
           <div>
