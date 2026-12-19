@@ -461,95 +461,131 @@ export function HomeScreen({
       </div>
 
       {/* Selected Day Nutrition & Meals Bubble Modal (does NOT change Home date) */}
-      {bubbleDay && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-obsidian/30 backdrop-blur-md"
-          onClick={() => setBubbleDay(null)}
-        >
+      {bubbleDay && (() => {
+        const bPct = Math.min(
+          100,
+          Math.round((bubbleDay.totals.kcal / Math.max(1, bubbleDay.targets.kcal)) * 100)
+        );
+        const bLeft = Math.max(0, bubbleDay.targets.kcal - bubbleDay.totals.kcal);
+        return (
           <div
-            onClick={e => e.stopPropagation()}
-            className="ios-fade-up w-full max-w-[380px] max-h-[80dvh] rounded-[30px] bg-white/95 backdrop-blur-xl shadow-2xl border border-white flex flex-col overflow-hidden"
+            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-obsidian/30 backdrop-blur-md"
+            onClick={() => setBubbleDay(null)}
           >
-            <div className="px-4 py-3.5 border-b border-slate-100 flex items-center justify-between">
-              <div>
+            <div
+              onClick={e => e.stopPropagation()}
+              className="ios-fade-up w-full max-w-[380px] max-h-[80dvh] rounded-[30px] bg-white/95 backdrop-blur-xl shadow-2xl border border-white flex flex-col overflow-hidden"
+            >
+              <div className="px-4 py-3 border-b border-slate-100 flex items-center justify-between">
                 <h3 className="text-base font-extrabold text-obsidian">
                   {formatDateLabel(bubbleDay.date)}
                 </h3>
-                <p className="text-[11px] font-semibold text-slate-400 tabular-nums">
-                  {bubbleDay.totals.kcal} / {bubbleDay.targets.kcal} kcal logged
-                </p>
-              </div>
-              <button
-                onClick={() => setBubbleDay(null)}
-                className="w-8 h-8 rounded-full bg-frost text-slate-500 flex items-center justify-center active:scale-95 transition"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <div className="p-4 space-y-3 overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-              <div className="grid grid-cols-3 gap-2 text-center tabular-nums">
-                <div className="p-2.5 rounded-2xl bg-emerald-50">
-                  <div className="text-[10px] font-semibold text-emerald-600/80">Protein</div>
-                  <div className="text-sm font-extrabold text-emerald-700">
-                    {Math.round(bubbleDay.totals.protein)}g
-                  </div>
-                </div>
-                <div className="p-2.5 rounded-2xl bg-yellow-50">
-                  <div className="text-[10px] font-semibold text-yellow-600/80">Carbs</div>
-                  <div className="text-sm font-extrabold text-yellow-700">
-                    {Math.round(bubbleDay.totals.carbs)}g
-                  </div>
-                </div>
-                <div className="p-2.5 rounded-2xl bg-orange-50">
-                  <div className="text-[10px] font-semibold text-orange-600/80">Fat</div>
-                  <div className="text-sm font-extrabold text-orange-700">
-                    {Math.round(bubbleDay.totals.fat)}g
-                  </div>
-                </div>
+                <button
+                  onClick={() => setBubbleDay(null)}
+                  className="w-8 h-8 rounded-full bg-frost text-slate-500 flex items-center justify-center active:scale-95 transition"
+                >
+                  <X className="w-4 h-4" />
+                </button>
               </div>
 
-              {loadingBubble ? (
-                <div className="py-6 text-center text-xs text-slate-400">Loading meals...</div>
-              ) : bubbleDay.meals.length === 0 ? (
-                <div className="py-6 text-center text-xs text-slate-400">
-                  No meals logged on {formatDateLabel(bubbleDay.date)}.
-                </div>
-              ) : (
-                <div className="space-y-2">
-                  {bubbleDay.meals.map(meal => (
-                    <div
-                      key={meal.id}
-                      className="p-2.5 rounded-2xl bg-frost flex items-center justify-between gap-2"
-                    >
-                      <div className="min-w-0 flex-1">
-                        <div className="text-xs font-bold text-obsidian truncate">{meal.name}</div>
-                        <div className="text-[10px] text-slate-400 tabular-nums mt-0.5">
-                          {meal.grams}g · {meal.kcal} kcal · P{meal.p} C{meal.c} F{meal.f}
-                        </div>
-                      </div>
-                      <div className="flex items-center gap-1 shrink-0">
-                        <button
-                          onClick={() => startEditMeal(meal, bubbleDay.date)}
-                          className="w-7 h-7 rounded-lg bg-white text-slate-600 flex items-center justify-center shadow-xs"
-                        >
-                          <Pencil className="w-3.5 h-3.5" />
-                        </button>
-                        <button
-                          onClick={() => handleBubbleDelete(meal.id)}
-                          className="w-7 h-7 rounded-lg bg-rose-50 text-rose-500 flex items-center justify-center"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
+              <div className="p-4 space-y-3 overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+                {/* Simpler Blue Calorie Card matching Home */}
+                <div className="hero-obsidian-card px-4 py-3.5 rounded-[22px] flex items-center justify-between gap-3">
+                  <div>
+                    <div className="text-[10px] font-semibold text-white/75">Calories</div>
+                    <div className="flex items-baseline gap-1.5 mt-0.5 tabular-nums">
+                      <span className="text-[28px] font-extrabold tracking-tight text-white leading-none">
+                        {bLeft}
+                      </span>
+                      <span className="text-xs font-semibold text-white/75">left</span>
                     </div>
-                  ))}
+                    <div className="text-[11px] font-medium text-white/75 mt-1 tabular-nums">
+                      {bubbleDay.totals.kcal} / {bubbleDay.targets.kcal} kcal
+                    </div>
+                  </div>
+                  <div
+                    className="w-14 h-14 rounded-full flex items-center justify-center shrink-0"
+                    style={{
+                      background: `conic-gradient(#FFFFFF ${bPct}%, rgba(255,255,255,0.24) ${bPct}% 100%)`
+                    }}
+                  >
+                    <div className="w-[44px] h-[44px] rounded-full bg-cobalt flex items-center justify-center">
+                      <span className="text-[11px] font-extrabold text-white tabular-nums leading-none">
+                        {bPct}%
+                      </span>
+                    </div>
+                  </div>
                 </div>
-              )}
+
+                {/* Macro Pills with crisp outlines */}
+                <div className="grid grid-cols-3 gap-2 text-center tabular-nums">
+                  <div className="p-2.5 rounded-2xl bg-emerald-50 border border-emerald-200/80">
+                    <div className="text-[10px] font-semibold text-emerald-600/85">Protein</div>
+                    <div className="text-sm font-extrabold text-emerald-700">
+                      {Math.round(bubbleDay.totals.protein)}g
+                    </div>
+                  </div>
+                  <div className="p-2.5 rounded-2xl bg-yellow-50 border border-yellow-200/90">
+                    <div className="text-[10px] font-semibold text-yellow-600/85">Carbs</div>
+                    <div className="text-sm font-extrabold text-yellow-700">
+                      {Math.round(bubbleDay.totals.carbs)}g
+                    </div>
+                  </div>
+                  <div className="p-2.5 rounded-2xl bg-orange-50 border border-orange-200/80">
+                    <div className="text-[10px] font-semibold text-orange-600/85">Fat</div>
+                    <div className="text-sm font-extrabold text-orange-700">
+                      {Math.round(bubbleDay.totals.fat)}g
+                    </div>
+                  </div>
+                </div>
+
+                {/* Meals section (smaller & separated when empty) */}
+                <div className="pt-2.5 border-t border-slate-100">
+                  {loadingBubble ? (
+                    <div className="py-2.5 text-center text-[11px] font-medium text-slate-400">
+                      Loading meals...
+                    </div>
+                  ) : bubbleDay.meals.length === 0 ? (
+                    <div className="py-2 text-center text-[11px] font-medium text-slate-400">
+                      No meals logged on {formatDateLabel(bubbleDay.date)}.
+                    </div>
+                  ) : (
+                    <div className="space-y-2">
+                      {bubbleDay.meals.map(meal => (
+                        <div
+                          key={meal.id}
+                          className="p-2.5 rounded-2xl bg-frost flex items-center justify-between gap-2"
+                        >
+                          <div className="min-w-0 flex-1">
+                            <div className="text-xs font-bold text-obsidian truncate">{meal.name}</div>
+                            <div className="text-[10px] text-slate-400 tabular-nums mt-0.5">
+                              {meal.grams}g · {meal.kcal} kcal · P{meal.p} C{meal.c} F{meal.f}
+                            </div>
+                          </div>
+                          <div className="flex items-center gap-1 shrink-0">
+                            <button
+                              onClick={() => startEditMeal(meal, bubbleDay.date)}
+                              className="w-7 h-7 rounded-lg bg-white text-slate-600 flex items-center justify-center shadow-xs"
+                            >
+                              <Pencil className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              onClick={() => handleBubbleDelete(meal.id)}
+                              className="w-7 h-7 rounded-lg bg-rose-50 text-rose-500 flex items-center justify-center"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
             </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
 
       {/* Edit Logged Meal Modal */}
       {editingMeal && (
