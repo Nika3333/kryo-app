@@ -132,31 +132,37 @@ export function AddMealHubScreen({ onNavigate, onQuickLogFood }: AddMealHubScree
           </button>
         </div>
         <div className="space-y-2">
-          {recentFoods.map(food => (
-            <div
-              key={food.id}
-              className="segment-card p-3 flex items-center justify-between gap-3"
-            >
-              <div className="flex items-center gap-3 min-w-0">
-                <FoodBadge art={food.art} sizeClass="w-10 h-10" iconSize="text-xl" />
-                <div className="min-w-0">
-                  <div className="text-[13px] font-bold text-obsidian truncate">{food.name}</div>
-                  <div className="flex items-center gap-1.5 text-[11px] tabular-nums mt-0.5">
-                    <span className="font-semibold text-slate-600">{food.kcal} kcal</span>
-                    <span className="px-1.5 py-0.5 rounded-md bg-emerald-50 text-emerald-600 font-semibold text-[10px] leading-none">
-                      {food.p}g protein
-                    </span>
+          {recentFoods.length === 0 ? (
+            <div className="segment-card p-4 text-center text-xs text-slate-400">
+              No recent foods yet. Logged meals will appear here.
+            </div>
+          ) : (
+            recentFoods.map(food => (
+              <div
+                key={food.id}
+                className="segment-card p-3 flex items-center justify-between gap-3"
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  <FoodBadge art={food.art} sizeClass="w-10 h-10" iconSize="text-xl" />
+                  <div className="min-w-0">
+                    <div className="text-[13px] font-bold text-obsidian truncate">{food.name}</div>
+                    <div className="flex items-center gap-1.5 text-[11px] tabular-nums mt-0.5">
+                      <span className="font-semibold text-slate-600">{food.kcal} kcal</span>
+                      <span className="px-1.5 py-0.5 rounded-md bg-emerald-50 text-emerald-600 font-semibold text-[10px] leading-none">
+                        {food.p}g protein
+                      </span>
+                    </div>
                   </div>
                 </div>
+                <button
+                  onClick={() => onQuickLogFood(food)}
+                  className="w-8 h-8 rounded-full bg-cobalt text-white flex items-center justify-center shrink-0 hover:bg-cobalt-deep active:scale-90 transition shadow-xs"
+                >
+                  <Plus className="w-4 h-4 stroke-[2.5]" />
+                </button>
               </div>
-              <button
-                onClick={() => onQuickLogFood(food)}
-                className="w-8 h-8 rounded-full bg-cobalt text-white flex items-center justify-center shrink-0 hover:bg-cobalt-deep active:scale-90 transition shadow-xs"
-              >
-                <Plus className="w-4 h-4 stroke-[2.5]" />
-              </button>
-            </div>
-          ))}
+            ))
+          )}
         </div>
       </div>
     </div>

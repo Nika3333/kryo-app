@@ -484,12 +484,67 @@ export function createV1Router(db: DbAdapter): Router {
       const q = typeof req.query.q === 'string' ? req.query.q.trim() : '';
       const tab = typeof req.query.tab === 'string' ? req.query.tab.trim() : 'All';
 
+      const countRow = await db.queryOne<{ cnt: number | string }>(
+        'SELECT COUNT(*) AS cnt FROM foods WHERE verified = 1'
+      );
+      const verifiedCount = Number(countRow?.cnt ?? 0);
+
+      // Recent tab reflects ONLY meals the user has actually logged
+      if (tab === 'Recent') {
+        const recentRows = await db.query<MealRow>(
+          `SELECT * FROM meal_logs
+           WHERE user_id = $1
+           ORDER BY created_at DESC
+           LIMIT 40`,
+          [DEFAULT_USER_ID]
+        );
+        const seen = new Set<string>();
+        const recentItems = recentRows
+          .filter(m => {
+            const key = m.name.trim().toLowerCase();
+            if (seen.has(key)) return false;
+            if (q && !key.includes(q.toLowerCase())) return false;
+            seen.add(key);
+            return true;
+          })
+          .map(m => ({
+            id: `recent_${m.id}`,
+            name: m.name,
+            art: m.art,
+            brand: m.source,
+            category: 'Recent',
+            serving: `${Math.round(Number(m.grams))}g`,
+            servingGrams: Math.round(Number(m.grams)) || 100,
+            kcal: Math.round(Number(m.kcal)),
+            p: Number(m.protein),
+            c: Number(m.carbs),
+            f: Number(m.fat),
+            fiber: 0,
+            potassium: 0,
+            iron: 0,
+            verified: m.source === 'VERIFIED DB',
+            upc: null,
+            nutriGrade: 'A',
+            sugar: 0,
+            sodium: 0
+          }));
+
+        res.json({
+          query: q,
+          tab,
+          totalVerifiedLabel: `${verifiedCount} VERIFIED`,
+          verifiedCount,
+          items: recentItems
+        });
+        return;
+      }
+
       const conditions: string[] = [];
       const params: unknown[] = [];
 
       if (tab === 'Verified DB') {
         conditions.push('verified = 1');
-      } else if (tab === 'Recent' || tab === 'Custom') {
+      } else if (tab === 'Custom') {
         params.push(tab);
         conditions.push(`category = $${params.length}`);
       }
@@ -505,10 +560,6 @@ export function createV1Router(db: DbAdapter): Router {
         `SELECT * FROM foods ${whereClause} ORDER BY verified DESC, name ASC`,
         params
       );
-      const countRow = await db.queryOne<{ cnt: number | string }>(
-        'SELECT COUNT(*) AS cnt FROM foods WHERE verified = 1'
-      );
-      const verifiedCount = Number(countRow?.cnt ?? rows.length);
 
       res.json({
         query: q,

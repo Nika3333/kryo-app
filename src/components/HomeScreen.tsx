@@ -109,57 +109,48 @@ export function HomeScreen({
         </button>
       </div>
 
-      {/* 7-Day Mini Progress Ring Strip */}
+      {/* Compact Kalorio-Style 7-Day Ring Strip */}
       {weekDays.length > 0 && (
-        <div className="grid grid-cols-7 gap-1.5">
+        <div className="grid grid-cols-7 gap-1 px-0.5">
           {weekDays.map(day => {
             const dObj = new Date(`${day.date}T12:00:00`);
-            const weekday = dObj.toLocaleDateString('en-US', { weekday: 'narrow' });
+            const weekday = dObj.toLocaleDateString('en-US', { weekday: 'short' }).slice(0, 2);
             const dayNum = dObj.getDate();
             const active = day.date === date;
             const hasData = day.mealCount > 0 && day.kcal > 0;
             const ringBg = hasData
-              ? `conic-gradient(#38BDF8 0% ${day.pct * 0.45}%, #2563EB ${day.pct}%, ${active ? 'rgba(255,255,255,0.22)' : '#E5E7EB'} ${day.pct}% 100%)`
+              ? `conic-gradient(#2563EB ${day.pct}%, #E5E7EB ${day.pct}% 100%)`
               : active
-                ? 'conic-gradient(rgba(255,255,255,0.28) 0% 100%)'
+                ? 'conic-gradient(#2563EB 0% 100%)'
                 : 'conic-gradient(#E5E7EB 0% 100%)';
 
             return (
               <button
                 key={day.date}
                 onClick={() => handleDayPress(day.date)}
-                className={`flex flex-col items-center gap-1 py-2 rounded-2xl transition-all duration-200 active:scale-95 ${
-                  active
-                    ? 'bg-obsidian text-white shadow-md scale-[1.03]'
-                    : 'bg-white/85 text-slate-500 hover:bg-white'
-                }`}
+                className="flex flex-col items-center gap-1 py-1 rounded-2xl transition-all duration-200 active:scale-95"
               >
                 <span
-                  className={`text-[9px] font-bold uppercase ${
-                    active ? 'text-cobalt-ice' : 'text-slate-400'
+                  className={`text-[10px] font-semibold leading-none ${
+                    active ? 'text-cobalt font-bold' : 'text-slate-400'
                   }`}
                 >
                   {weekday}
                 </span>
                 <div
-                  className="w-8 h-8 rounded-full flex items-center justify-center transition-all duration-300"
+                  className={`w-9 h-9 rounded-full flex items-center justify-center transition-all duration-300 ${
+                    active ? 'scale-110 shadow-[0_4px_12px_-4px_rgba(37,99,235,0.45)]' : ''
+                  }`}
                   style={{ background: ringBg }}
                 >
                   <div
-                    className={`w-[26px] h-[26px] rounded-full flex items-center justify-center text-[11px] font-bold tabular-nums ${
-                      active ? 'bg-obsidian text-white' : 'bg-white text-obsidian'
+                    className={`w-[30px] h-[30px] rounded-full flex items-center justify-center text-xs font-bold tabular-nums ${
+                      active ? 'bg-white text-cobalt' : hasData ? 'bg-white text-obsidian' : 'bg-frost text-slate-400'
                     }`}
                   >
                     {dayNum}
                   </div>
                 </div>
-                <span
-                  className={`text-[8px] tabular-nums leading-none ${
-                    active ? 'text-slate-300' : hasData ? 'text-cobalt font-bold' : 'text-slate-300'
-                  }`}
-                >
-                  {hasData ? `${day.kcal}` : '—'}
-                </span>
               </button>
             );
           })}
@@ -258,45 +249,18 @@ export function HomeScreen({
         </div>
       </div>
 
-      {/* Compact, Simple Recommended Meals */}
-      <div className="space-y-2">
-        <h3 className="text-sm font-extrabold text-obsidian px-1">Recommended</h3>
-        <div className="flex gap-2.5 overflow-x-auto pb-1 phone-scroll">
-          {recommended.map(food => (
-            <div
-              key={food.id}
-              className="segment-card px-3 py-3 min-w-[228px] shrink-0 flex items-center gap-3 active:scale-[0.98] transition-transform"
-            >
-              <FoodBadge art={food.art} sizeClass="w-10 h-10" iconSize="text-xl" />
-              <div className="min-w-0 flex-1 space-y-1">
-                <div className="text-[13px] font-bold text-obsidian truncate leading-tight">
-                  {food.name.split(',')[0]}
-                </div>
-                <div className="flex items-center gap-1.5 text-[11px] tabular-nums">
-                  <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md bg-gradient-to-r from-orange-50 to-rose-50 text-orange-600 font-bold text-[10px] leading-none">
-                    <i className="ph-duotone ph-fire text-[11px] text-rose-500" />
-                    {food.kcal} kcal
-                  </span>
-                  <span className="px-1.5 py-0.5 rounded-md bg-emerald-50 text-emerald-600 font-semibold text-[10px] leading-none">
-                    {food.p}g protein
-                  </span>
-                </div>
-              </div>
-              <button
-                onClick={() => onQuickLogFood(food)}
-                aria-label={`Log ${food.name}`}
-                className="w-8 h-8 rounded-full bg-cobalt text-white flex items-center justify-center shrink-0 hover:bg-cobalt-deep active:scale-90 transition shadow-xs"
-              >
-                <Plus className="w-4 h-4 stroke-[2.5]" />
-              </button>
-            </div>
-          ))}
-        </div>
-      </div>
-
-      {/* Meals Section (no lonely "0" on the right side) */}
+      {/* Meals Section (placed right below Macros with always-available + Add button) */}
       <div className="space-y-2 pt-0.5">
-        <h3 className="text-sm font-extrabold text-obsidian px-1">Meals</h3>
+        <div className="flex items-center justify-between px-1">
+          <h3 className="text-sm font-extrabold text-obsidian">Meals</h3>
+          <button
+            onClick={() => onNavigate('add-meal')}
+            className="flex items-center gap-1 px-3 py-1 rounded-full bg-cobalt-soft text-cobalt text-[11px] font-bold hover:bg-cobalt-tint active:scale-95 transition"
+          >
+            <Plus className="w-3.5 h-3.5 stroke-[2.5]" />
+            <span>Add</span>
+          </button>
+        </div>
 
         <div className="space-y-2.5">
           {meals.length === 0 ? (
@@ -360,6 +324,42 @@ export function HomeScreen({
               </div>
             ))
           )}
+        </div>
+      </div>
+
+      {/* Compact, Simple Recommended Meals (placed below Meals) */}
+      <div className="space-y-2 pt-0.5">
+        <h3 className="text-sm font-extrabold text-obsidian px-1">Recommended</h3>
+        <div className="flex gap-2.5 overflow-x-auto pb-1 phone-scroll">
+          {recommended.map(food => (
+            <div
+              key={food.id}
+              className="segment-card px-3 py-3 min-w-[228px] shrink-0 flex items-center gap-3 active:scale-[0.98] transition-transform"
+            >
+              <FoodBadge art={food.art} sizeClass="w-10 h-10" iconSize="text-xl" />
+              <div className="min-w-0 flex-1 space-y-1">
+                <div className="text-[13px] font-bold text-obsidian truncate leading-tight">
+                  {food.name.split(',')[0]}
+                </div>
+                <div className="flex items-center gap-1.5 text-[11px] tabular-nums">
+                  <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md bg-gradient-to-r from-orange-50 to-rose-50 text-orange-600 font-bold text-[10px] leading-none">
+                    <i className="ph-duotone ph-fire text-[11px] text-rose-500" />
+                    {food.kcal} kcal
+                  </span>
+                  <span className="px-1.5 py-0.5 rounded-md bg-emerald-50 text-emerald-600 font-semibold text-[10px] leading-none">
+                    {food.p}g protein
+                  </span>
+                </div>
+              </div>
+              <button
+                onClick={() => onQuickLogFood(food)}
+                aria-label={`Log ${food.name}`}
+                className="w-8 h-8 rounded-full bg-cobalt text-white flex items-center justify-center shrink-0 hover:bg-cobalt-deep active:scale-90 transition shadow-xs"
+              >
+                <Plus className="w-4 h-4 stroke-[2.5]" />
+              </button>
+            </div>
+          ))}
         </div>
       </div>
     </div>

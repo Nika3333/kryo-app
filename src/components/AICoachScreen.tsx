@@ -101,8 +101,15 @@ export function AICoachScreen({ remaining, date, onNavigate }: AICoachScreenProp
           </div>
         )}
         {messages.length === 0 && !error && (
-          <div className="segment-card p-5 text-center text-xs text-slate-500">
-            Ask anything about your remaining {remaining.kcal.toLocaleString()} kcal or meal ideas.
+          <div className="segment-card p-6 text-center space-y-2">
+            <div className="w-11 h-11 mx-auto rounded-2xl bg-blue-50 text-cobalt flex items-center justify-center">
+              <Sparkles className="w-5 h-5" />
+            </div>
+            <p className="text-sm font-bold text-obsidian">No messages yet</p>
+            <p className="text-xs text-slate-400">
+              Ask about meals, macros, or tips for your remaining{' '}
+              {remaining.kcal.toLocaleString()} kcal.
+            </p>
           </div>
         )}
         {messages.map(msg =>

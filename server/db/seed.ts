@@ -481,34 +481,5 @@ export async function seedDatabase(db: DbAdapter): Promise<void> {
     );
   }
 
-  // 6. Seed initial AI coach conversation
-  const coachCount = await db.queryOne<{ cnt: number | string }>(
-    'SELECT COUNT(*) AS cnt FROM coach_messages WHERE user_id = $1',
-    [DEFAULT_USER_ID]
-  );
-  if (Number(coachCount?.cnt ?? 0) === 0) {
-    const initialMsgs = [
-      {
-        id: 'cm_1',
-        role: 'assistant',
-        text: 'You have 1,035 kcal and 86g protein left today. Want high-protein meal ideas from the verified database or recovery tips?'
-      },
-      {
-        id: 'cm_2',
-        role: 'user',
-        text: 'What can I eat for dinner to hit my protein goal?'
-      },
-      {
-        id: 'cm_3',
-        role: 'assistant',
-        text: 'Try 200g Grilled Chicken Breast + 150g Steamed Broccoli (300 kcal, 51g Protein) or Atlantic Salmon Fillet (309 kcal, 33g Protein) from the USDA Verified DB.'
-      }
-    ];
-    for (const msg of initialMsgs) {
-      await db.execute(
-        'INSERT INTO coach_messages (id, user_id, role, text, created_at) VALUES ($1,$2,$3,$4,$5)',
-        [msg.id, DEFAULT_USER_ID, msg.role, msg.text, now]
-      );
-    }
-  }
+  // Coach chat starts empty by default (populated only by real user messages)
 }
