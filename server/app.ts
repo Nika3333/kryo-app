@@ -16,7 +16,17 @@ export function createApp(db: DbAdapter) {
   // Serve compiled Vite SPA in production when dist/client exists
   const clientDistDir = path.resolve(process.cwd(), 'dist', 'client');
   if (fs.existsSync(clientDistDir)) {
-    app.use(express.static(clientDistDir));
+    app.use(
+      express.static(clientDistDir, {
+        setHeaders: (res, filePath) => {
+          if (filePath.endsWith('.webmanifest')) {
+            res.setHeader('Content-Type', 'application/manifest+json; charset=utf-8');
+          } else if (filePath.endsWith('sw.js')) {
+            res.setHeader('Cache-Control', 'no-cache');
+          }
+        }
+      })
+    );
     app.get('*', (req, res, next) => {
       if (req.path.startsWith('/v1')) {
         next();
