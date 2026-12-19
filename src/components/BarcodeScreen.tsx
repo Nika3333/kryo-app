@@ -87,11 +87,11 @@ export function BarcodeScreen({ onNavigate, onLogBarcode }: BarcodeScreenProps) 
               lookupUpc(raw);
             }
           } catch {
-            // Keep scanning frame
+            // Keep scanning
           }
         }, 450);
       } else {
-        setError('Live barcode detection is unavailable on this browser—enter the UPC printed under the barcode.');
+        setError('Live barcode detection is unavailable here—enter the UPC below.');
       }
     } catch {
       setError('Camera permission denied. Enter the UPC manually below.');
@@ -125,46 +125,44 @@ export function BarcodeScreen({ onNavigate, onLogBarcode }: BarcodeScreenProps) 
 
   return (
     <div className="flex flex-col min-h-full bg-frost">
-      {/* ZONE A: HIGH-CONTRAST LASER RETICLE + PRODUCT MOCKUP */}
-      <div className="relative h-56 bg-obsidian overflow-hidden shrink-0 flex flex-col items-center justify-center px-4">
+      {/* Scanner Header */}
+      <div className="relative h-56 bg-gradient-to-br from-[#1E3A8A] via-[#2563EB] to-[#0EA5E9] overflow-hidden shrink-0 flex flex-col items-center justify-center px-4 rounded-b-[32px] shadow-md">
         <div className="absolute top-3 left-4 right-4 flex items-center justify-between z-10">
           <button
             onClick={() => onNavigate('add-meal')}
-            className="w-8 h-8 rounded-full bg-white/15 text-white flex items-center justify-center"
+            className="w-9 h-9 rounded-full bg-white/20 text-white flex items-center justify-center backdrop-blur-md active:scale-95 transition"
           >
             <ChevronLeft className="w-4 h-4 stroke-[2.4]" />
           </button>
-          <div className="px-3 py-1 rounded-full bg-obsidian/90 border border-cobalt-ice/40 text-cobalt-ice text-[10px] font-mono font-bold flex items-center gap-1.5">
+          <div className="px-3 py-1 rounded-full bg-white/20 backdrop-blur-md text-white text-[11px] font-bold flex items-center gap-1.5">
             <ScanBarcode className="w-3.5 h-3.5" />
-            <span>{loading ? 'SCANNING UPC...' : 'BARCODE LASER · LOCKED'}</span>
+            <span>{loading ? 'Scanning...' : 'Barcode Scanner'}</span>
           </div>
           <button
             onClick={toggleCamera}
             title={cameraActive ? 'Stop camera' : 'Scan with camera'}
-            className={`w-8 h-8 rounded-full flex items-center justify-center transition ${
-              cameraActive ? 'bg-cobalt text-white' : 'bg-white/15 text-white'
+            className={`w-9 h-9 rounded-full flex items-center justify-center transition active:scale-95 ${
+              cameraActive ? 'bg-obsidian text-white' : 'bg-white text-cobalt'
             }`}
           >
             {cameraActive ? <CameraOff className="w-4 h-4" /> : <Camera className="w-4 h-4" />}
           </button>
         </div>
 
-        {/* Laser Frame */}
-        <div className="relative w-56 h-32 rounded-2xl border-2 border-cobalt-ice/60 bg-obsidian-slate/70 flex flex-col items-center justify-center mt-5 overflow-hidden">
+        <div className="relative w-56 h-32 rounded-3xl border-2 border-white/70 bg-white/15 backdrop-blur-sm flex flex-col items-center justify-center mt-5 overflow-hidden">
           {cameraActive ? (
             <video ref={videoRef} muted playsInline className="w-full h-full object-cover" />
           ) : (
             <>
               <i className={`ph-duotone ${product?.art || 'ph-package'} text-4xl text-white mb-1`} />
-              <span className="font-mono text-[11px] tracking-widest text-cobalt-ice font-bold">
+              <span className="text-xs tracking-wider text-white font-bold tabular-nums">
                 {product?.upc || upcInput}
               </span>
             </>
           )}
-          <div className="laser-line absolute left-2 right-2 h-0.5 bg-cobalt-ice shadow-[0_0_12px_#00C2FF]" />
+          <div className="laser-line absolute left-3 right-3 h-0.5 bg-white shadow-[0_0_12px_#FFFFFF]" />
         </div>
 
-        {/* Quick Sample UPCs */}
         <div className="flex gap-1.5 mt-3 overflow-x-auto max-w-full pb-1">
           {SAMPLE_UPCS.map(s => (
             <button
@@ -173,10 +171,10 @@ export function BarcodeScreen({ onNavigate, onLogBarcode }: BarcodeScreenProps) 
                 setUpcInput(s.upc);
                 lookupUpc(s.upc);
               }}
-              className={`px-2 py-0.5 rounded-full text-[9px] font-mono font-bold whitespace-nowrap transition ${
+              className={`px-2.5 py-1 rounded-full text-[10px] font-bold whitespace-nowrap transition ${
                 product?.upc === s.upc
-                  ? 'bg-cobalt text-white'
-                  : 'bg-white/10 text-slate-300 hover:bg-white/20'
+                  ? 'bg-white text-cobalt shadow-xs'
+                  : 'bg-white/20 text-white hover:bg-white/30'
               }`}
             >
               {s.label}
@@ -185,8 +183,8 @@ export function BarcodeScreen({ onNavigate, onLogBarcode }: BarcodeScreenProps) 
         </div>
       </div>
 
-      {/* ZONE B & C: UPC INPUT, PRODUCT CARD & SERVING MULTIPLIER */}
-      <div className="flex-1 p-4 space-y-3">
+      {/* Product Details */}
+      <div className="flex-1 p-4 space-y-3 ios-fade-up">
         <div className="flex gap-2">
           <input
             type="text"
@@ -194,106 +192,99 @@ export function BarcodeScreen({ onNavigate, onLogBarcode }: BarcodeScreenProps) 
             onChange={e => setUpcInput(e.target.value)}
             onKeyDown={e => e.key === 'Enter' && lookupUpc(upcInput)}
             placeholder="Enter UPC barcode..."
-            className="flex-1 px-3.5 py-2.5 rounded-xl bg-white border-[1.5px] border-slate-200 font-mono text-xs font-semibold text-obsidian focus:outline-none focus:border-cobalt"
+            className="flex-1 px-4 py-2.5 rounded-full bg-white shadow-xs text-xs font-semibold text-obsidian tabular-nums focus:outline-none focus:ring-2 focus:ring-cobalt/25"
           />
           <button
             onClick={() => lookupUpc(upcInput)}
-            className="px-4 py-2.5 rounded-xl bg-obsidian text-white text-xs font-bold hover:bg-obsidian-slate transition"
+            className="px-5 py-2.5 rounded-full bg-obsidian text-white text-xs font-bold active:scale-95 transition"
           >
-            Scan
+            Lookup
           </button>
         </div>
 
         {error && (
-          <div className="segment-card p-3 border-cobalt/40 bg-cobalt-soft text-xs font-semibold text-obsidian">
+          <div className="segment-card p-3 bg-amber-50 text-xs font-semibold text-amber-800">
             {error}
           </div>
         )}
 
         {product && (
           <>
-            <div className="segment-card p-4 space-y-3.5">
+            <div className="segment-card p-4 space-y-4">
               <div className="flex items-start justify-between gap-3">
                 <div className="flex items-center gap-3">
                   <FoodBadge art={product.art} sizeClass="w-12 h-12" iconSize="text-2xl" />
                   <div>
-                    <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-cobalt">
-                      {product.brand}
-                    </span>
+                    <span className="text-[11px] font-semibold text-cobalt">{product.brand}</span>
                     <h3 className="text-sm font-extrabold text-obsidian leading-snug">
                       {product.name}
                     </h3>
-                    <p className="text-[11px] font-mono text-slate-500 mt-0.5">
-                      Serving: {product.servingSize}
-                    </p>
+                    <p className="text-xs text-slate-400 mt-0.5">{product.servingSize}</p>
                   </div>
                 </div>
-                <span className="w-8 h-8 rounded-xl bg-cobalt-tint border border-cobalt/20 text-cobalt font-mono font-extrabold text-sm flex items-center justify-center shrink-0">
+                <span className="w-8 h-8 rounded-xl bg-emerald-50 text-emerald-600 font-extrabold text-sm flex items-center justify-center shrink-0">
                   {product.nutriGrade}
                 </span>
               </div>
 
-              {/* Macro Ratio Bar */}
               <div className="space-y-1.5">
-                <div className="flex justify-between text-[10px] font-mono text-slate-500">
-                  <span>MACRO DENSITY RATIO</span>
-                  <span className="font-bold text-obsidian">
+                <div className="flex justify-between text-[11px] text-slate-500 font-medium">
+                  <span>Macro Split</span>
+                  <span className="font-bold text-obsidian tabular-nums">
                     P {pPct}% · C {cPct}% · F {fPct}%
                   </span>
                 </div>
-                <div className="h-2 rounded-full bg-frost overflow-hidden flex">
-                  <div className="bg-cobalt h-full" style={{ width: `${pPct}%` }} />
-                  <div className="bg-cobalt-ice h-full" style={{ width: `${cPct}%` }} />
-                  <div className="bg-obsidian h-full" style={{ width: `${fPct}%` }} />
+                <div className="h-2.5 rounded-full bg-frost overflow-hidden flex">
+                  <div className="bg-violet-500 h-full" style={{ width: `${pPct}%` }} />
+                  <div className="bg-amber-400 h-full" style={{ width: `${cPct}%` }} />
+                  <div className="bg-emerald-500 h-full" style={{ width: `${fPct}%` }} />
                 </div>
               </div>
 
-              {/* Scaled Macro Tiles */}
-              <div className="grid grid-cols-4 gap-2 text-center font-mono">
-                <div className="p-2 rounded-xl bg-frost border border-slate-200">
-                  <div className="text-[9px] text-slate-400">KCAL</div>
-                  <div className="text-sm font-extrabold text-obsidian">
+              <div className="grid grid-cols-4 gap-2 text-center tabular-nums">
+                <div className="p-2.5 rounded-2xl bg-frost">
+                  <div className="text-[10px] text-slate-400 font-medium">Calories</div>
+                  <div className="text-sm font-extrabold text-obsidian mt-0.5">
                     {Math.round(product.kcal * multiplier)}
                   </div>
                 </div>
-                <div className="p-2 rounded-xl bg-cobalt-soft border border-cobalt/20">
-                  <div className="text-[9px] text-cobalt font-bold">PROT</div>
-                  <div className="text-sm font-extrabold text-cobalt">
+                <div className="p-2.5 rounded-2xl bg-violet-50">
+                  <div className="text-[10px] text-violet-600 font-semibold">Protein</div>
+                  <div className="text-sm font-extrabold text-violet-700 mt-0.5">
                     {(product.p * multiplier).toFixed(1)}g
                   </div>
                 </div>
-                <div className="p-2 rounded-xl bg-frost border border-slate-200">
-                  <div className="text-[9px] text-slate-400">CARB</div>
-                  <div className="text-sm font-extrabold text-obsidian">
+                <div className="p-2.5 rounded-2xl bg-amber-50">
+                  <div className="text-[10px] text-amber-600 font-semibold">Carbs</div>
+                  <div className="text-sm font-extrabold text-amber-700 mt-0.5">
                     {(product.c * multiplier).toFixed(1)}g
                   </div>
                 </div>
-                <div className="p-2 rounded-xl bg-frost border border-slate-200">
-                  <div className="text-[9px] text-slate-400">FAT</div>
-                  <div className="text-sm font-extrabold text-obsidian">
+                <div className="p-2.5 rounded-2xl bg-emerald-50">
+                  <div className="text-[10px] text-emerald-600 font-semibold">Fat</div>
+                  <div className="text-sm font-extrabold text-emerald-700 mt-0.5">
                     {(product.f * multiplier).toFixed(1)}g
                   </div>
                 </div>
               </div>
 
-              <div className="flex items-center justify-between text-[11px] font-mono text-slate-500 pt-1 border-t border-slate-100">
-                <span>Sugar: {Math.round(product.sugar * multiplier)}g</span>
-                <span>Fiber: {Math.round(product.fiber * multiplier)}g</span>
-                <span>Sodium: {Math.round(product.sodium * multiplier)}mg</span>
+              <div className="flex items-center justify-between text-xs text-slate-500 tabular-nums pt-1 border-t border-slate-100">
+                <span>Sugar {Math.round(product.sugar * multiplier)}g</span>
+                <span>Fiber {Math.round(product.fiber * multiplier)}g</span>
+                <span>Sodium {Math.round(product.sodium * multiplier)}mg</span>
               </div>
             </div>
 
-            {/* Serving Multiplier */}
             <div className="segment-card p-3 flex items-center justify-between gap-2">
-              <span className="text-xs font-bold text-obsidian">Servings</span>
+              <span className="text-xs font-bold text-obsidian pl-1">Servings</span>
               <div className="flex gap-1.5">
                 {MULTIPLIERS.map(m => (
                   <button
                     key={m}
                     onClick={() => setMultiplier(m)}
-                    className={`px-3 py-1.5 rounded-xl font-mono text-xs font-bold transition ${
+                    className={`px-3 py-1.5 rounded-full text-xs font-bold tabular-nums transition ${
                       multiplier === m
-                        ? 'bg-obsidian text-white'
+                        ? 'bg-cobalt text-white shadow-xs'
                         : 'bg-frost text-slate-600 hover:text-obsidian'
                     }`}
                   >
@@ -305,11 +296,11 @@ export function BarcodeScreen({ onNavigate, onLogBarcode }: BarcodeScreenProps) 
 
             <button
               onClick={() => onLogBarcode(product, multiplier)}
-              className="w-full py-3.5 rounded-2xl bg-cobalt text-white font-bold text-sm flex items-center justify-center gap-2 hover:bg-cobalt-deep transition shadow-md"
+              className="w-full py-3.5 rounded-full bg-cobalt text-white font-bold text-sm flex items-center justify-center gap-2 hover:bg-cobalt-deep active:scale-95 transition shadow-md"
             >
               <Check className="w-4 h-4 stroke-[2.5]" />
               <span>
-                Log {multiplier}x Serving ({Math.round(product.kcal * multiplier)} kcal)
+                Log {multiplier}x ({Math.round(product.kcal * multiplier)} kcal)
               </span>
             </button>
           </>

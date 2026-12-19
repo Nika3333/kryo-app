@@ -18,7 +18,9 @@ export function StatisticsScreen({
   onProfileUpdated,
   onToast
 }: StatisticsScreenProps) {
-  const [selectedGoal, setSelectedGoal] = useState<string>(profile.goalStrategy || 'Cut (-0.5 kg/wk)');
+  const [selectedGoal, setSelectedGoal] = useState<string>(
+    profile.goalStrategy || 'Cut (-0.5 kg/wk)'
+  );
   const [analytics, setAnalytics] = useState<ExpenditureAnalytics | null>(null);
   const [weighInInput, setWeighInInput] = useState('');
   const [savingCheckIn, setSavingCheckIn] = useState(false);
@@ -64,7 +66,7 @@ export function StatisticsScreen({
       setWeighInInput('');
       await loadAnalytics(selectedGoal);
       await onApplyCheckInSuccess();
-      onToast(`Logged weigh-in (${raw.toFixed(1)} ${weightUnit})`);
+      onToast(`Logged ${raw.toFixed(1)} ${weightUnit}`);
     } catch (err) {
       onToast(err instanceof Error ? err.message : 'Failed to log weight');
     }
@@ -75,7 +77,7 @@ export function StatisticsScreen({
     try {
       await kryoApi.applyCheckIn(selectedGoal);
       await onApplyCheckInSuccess();
-      onToast('Macro targets updated (+65 kcal)');
+      onToast('Targets updated (+65 kcal)');
     } finally {
       setSavingCheckIn(false);
     }
@@ -89,68 +91,63 @@ export function StatisticsScreen({
   ];
 
   return (
-    <div className="p-4 pb-8 space-y-4 bg-frost min-h-full">
-      <div className="flex items-center justify-between">
+    <div className="p-4 pb-6 space-y-4 bg-frost min-h-full">
+      <div className="flex items-center justify-between pt-0.5">
         <div className="flex items-center gap-2.5">
-          <FoodBadge art="ph-trend-up" sizeClass="w-11 h-11" iconSize="text-xl" />
-          <div>
-            <span className="text-[11px] font-mono uppercase tracking-wider text-cobalt font-bold">
-              Statistics
-            </span>
-            <h2 className="text-xl font-extrabold tracking-tight text-obsidian">Adaptive TDEE</h2>
-          </div>
+          <FoodBadge art="ph-trend-up" sizeClass="w-10 h-10" iconSize="text-xl" />
+          <h2 className="text-[24px] font-extrabold tracking-tight text-obsidian leading-none">
+            Statistics
+          </h2>
         </div>
-        <span className="px-3 py-1 rounded-full bg-obsidian text-white font-mono text-[11px] font-bold">
-          30D WINDOW
+        <span className="px-3 py-1 rounded-full bg-white shadow-xs text-[11px] font-bold text-slate-500">
+          30 Days
         </span>
       </div>
 
-      {/* Goal Rate Selector Pill Strip */}
-      <div className="grid grid-cols-3 gap-1.5 p-1 rounded-2xl bg-white border-[1.5px] border-slate-200">
+      {/* Goal Rate Selector */}
+      <div className="grid grid-cols-3 gap-1 p-1 rounded-2xl bg-white shadow-xs">
         {GOALS.map(goal => (
           <button
             key={goal}
             onClick={() => handleSelectGoal(goal)}
-            className={`py-1.5 px-1 rounded-xl text-[10px] font-bold transition ${
+            className={`py-2 px-1 rounded-xl text-[10.5px] font-bold transition ${
               selectedGoal === goal
-                ? 'bg-obsidian text-white'
+                ? 'bg-cobalt text-white shadow-xs'
                 : 'text-slate-500 hover:text-obsidian'
             }`}
           >
-            {goal}
+            {goal.replace(' (-0.5 kg/wk)', '')}
           </button>
         ))}
       </div>
 
-      {/* ZONE A: DYNAMIC COBALT/CYAN EXPENDITURE TELEMETRY */}
-      <div className="segment-card p-4 space-y-3">
+      {/* Expenditure Chart Card */}
+      <div className="ios-fade-up segment-card p-5 space-y-3">
         <div className="flex items-baseline justify-between">
           <div>
-            <div className="text-[11px] font-mono font-semibold text-slate-400">
-              TRUE DAILY EXPENDITURE
-            </div>
-            <div className="text-2xl font-extrabold font-mono text-obsidian mt-0.5">
+            <div className="text-xs font-semibold text-slate-400">Daily Expenditure</div>
+            <div className="text-[28px] font-extrabold text-obsidian mt-0.5 tabular-nums leading-tight">
               {(analytics?.tdeeKcal ?? 2540).toLocaleString()}{' '}
-              <span className="text-xs font-normal text-slate-500">kcal/day</span>
+              <span className="text-xs font-medium text-slate-400">kcal</span>
             </div>
           </div>
-          <span className="px-2.5 py-1 rounded-lg bg-cobalt-tint text-cobalt font-mono text-[11px] font-bold">
+          <span className="px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-600 text-xs font-bold tabular-nums">
             +{analytics?.tdeeDelta ?? 65} kcal
           </span>
         </div>
 
-        <div className="grid grid-cols-4 gap-3 pt-2 items-end h-28 border-b border-slate-200 pb-2">
+        <div className="grid grid-cols-4 gap-3 pt-2 items-end h-28 pb-1">
           {weeklyBars.map((b, i) => (
             <div key={b.day} className="flex flex-col items-center gap-1.5 h-full justify-end">
               <span
-                className={`text-[10px] font-mono font-bold ${
-                  i === weeklyBars.length - 1 ? 'text-cobalt' : 'text-slate-500'
+                className={`text-[11px] font-bold tabular-nums ${
+                  i === weeklyBars.length - 1 ? 'text-cobalt' : 'text-slate-400'
                 }`}
               >
                 {b.val}
               </span>
               <div
-                className={`w-full rounded-t-xl transition-all ${
+                className={`w-full rounded-2xl transition-all duration-500 ${
                   i === weeklyBars.length - 1
                     ? 'bg-gradient-to-t from-cobalt to-cobalt-ice shadow-sm'
                     : 'bg-cobalt-tint'
@@ -160,36 +157,31 @@ export function StatisticsScreen({
             </div>
           ))}
         </div>
-        <div className="grid grid-cols-4 gap-3 text-center text-[10px] font-mono font-bold text-slate-400">
+        <div className="grid grid-cols-4 gap-3 text-center text-[11px] font-semibold text-slate-400">
           {weeklyBars.map(b => (
             <span key={b.day}>{b.day}</span>
           ))}
         </div>
       </div>
 
-      {/* ZONE B: WEIGHT TREND SMOOTHING CARD */}
-      <div className="segment-card p-4 space-y-2.5">
-        <div className="flex items-center justify-between">
+      {/* Weight Trend Card */}
+      <div className="ios-fade-up segment-card p-5 space-y-3">
+        <div className="flex items-center justify-between gap-2">
           <div>
-            <div className="text-[11px] font-mono font-semibold text-slate-400">
-              SMOOTHED TREND WEIGHT
-            </div>
-            <div className="text-xl font-extrabold font-mono text-obsidian mt-0.5">
-              {fmtWeight(analytics?.trendWeightKg ?? profile.weightKg)}{' '}
-              <span className="text-xs font-normal text-slate-500">
-                {weightUnit} ({fmtWeight(analytics?.weightDeltaKg ?? -1.8)} {weightUnit})
-              </span>
+            <div className="text-xs font-semibold text-slate-400">Trend Weight</div>
+            <div className="text-2xl font-extrabold text-obsidian mt-0.5 tabular-nums">
+              {fmtWeight(analytics?.trendWeightKg ?? profile.weightKg)} {weightUnit}
             </div>
           </div>
-          <span className="px-2.5 py-1 rounded-lg bg-frost border border-slate-200 font-mono text-[11px] font-bold text-obsidian">
-            Scale: {fmtWeight(analytics?.scaleWeightKg ?? profile.weightKg)} {weightUnit}
+          <span className="px-3 py-1 rounded-full bg-frost text-xs font-bold text-slate-600 tabular-nums">
+            Scale {fmtWeight(analytics?.scaleWeightKg ?? profile.weightKg)} {weightUnit}
           </span>
         </div>
 
-        <div className="p-2.5 rounded-xl bg-frost border border-slate-200 flex items-center justify-between text-[11px] font-mono">
-          <span className="text-slate-500">Recommended Intake:</span>
-          <span className="font-bold text-cobalt">
-            {(analytics?.recommendedDailyKcal ?? profile.targetKcal).toLocaleString()} kcal/day
+        <div className="px-3.5 py-2.5 rounded-2xl bg-cobalt-soft flex items-center justify-between text-xs">
+          <span className="text-slate-600 font-medium">Recommended Intake</span>
+          <span className="font-bold text-cobalt tabular-nums">
+            {(analytics?.recommendedDailyKcal ?? profile.targetKcal).toLocaleString()} kcal
           </span>
         </div>
 
@@ -199,43 +191,41 @@ export function StatisticsScreen({
             step="0.1"
             value={weighInInput}
             onChange={e => setWeighInInput(e.target.value)}
-            placeholder={`Log weigh-in (${weightUnit})...`}
-            className="flex-1 px-3 py-2 rounded-xl bg-frost border border-slate-200 font-mono text-xs text-obsidian focus:outline-none focus:border-cobalt"
+            placeholder={`Weigh-in (${weightUnit})...`}
+            className="flex-1 px-4 py-2.5 rounded-full bg-frost text-xs font-semibold text-obsidian tabular-nums focus:outline-none focus:ring-2 focus:ring-cobalt/25"
           />
           <button
             onClick={handleWeighIn}
-            className="px-3.5 py-2 rounded-xl bg-obsidian text-white text-xs font-bold hover:bg-obsidian-slate transition"
+            className="px-4 py-2.5 rounded-full bg-obsidian text-white text-xs font-bold active:scale-95 transition"
           >
-            Log Weight
+            Log
           </button>
         </div>
       </div>
 
-      {/* ZONE C: WEEKLY CHECK-IN ADJUSTMENT CARD */}
-      <div className="hero-obsidian-card p-4 space-y-3">
+      {/* Weekly Check-In Card */}
+      <div className="ios-fade-up hero-obsidian-card p-5 space-y-3">
         <div className="flex items-center justify-between">
-          <span className="text-[10px] font-mono uppercase tracking-wider px-2.5 py-0.5 rounded-md bg-cobalt-ice text-obsidian font-extrabold">
-            WEEKLY CHECK-IN
+          <span className="text-[11px] px-2.5 py-1 rounded-full bg-white/20 text-white font-bold">
+            Weekly Check-In
           </span>
-          <span className="text-xs font-mono text-slate-400">
+          <span className="text-xs text-white/75 font-medium">
             {analytics?.checkIn.date ?? 'Dec 14'}
           </span>
         </div>
-        <p className="text-xs text-slate-300 leading-relaxed">
-          Your metabolic expenditure climbed{' '}
+        <p className="text-xs text-white/90 leading-relaxed">
+          Expenditure climbed{' '}
           <strong className="text-white">+{analytics?.checkIn.deltaKcal ?? 65} kcal/day</strong>.
-          Accept{' '}
-          <strong className="text-cobalt-ice">
-            +{analytics?.checkIn.carbsDeltaGrams ?? 16}g Carbs
-          </strong>{' '}
-          to maintain your exact <strong className="text-white">{selectedGoal}</strong> trajectory.
+          Add{' '}
+          <strong className="text-white">+{analytics?.checkIn.carbsDeltaGrams ?? 16}g carbs</strong>{' '}
+          to stay aligned with <strong className="text-white">{selectedGoal}</strong>.
         </p>
         <button
           disabled={savingCheckIn}
           onClick={handleApplyCheckIn}
-          className="w-full py-3 rounded-xl bg-cobalt text-white font-bold text-xs hover:bg-cobalt-deep transition"
+          className="w-full py-3 rounded-full bg-white text-cobalt font-extrabold text-xs active:scale-95 transition shadow-sm"
         >
-          {savingCheckIn ? 'Updating Targets...' : 'Apply Weekly Adjustment'}
+          {savingCheckIn ? 'Updating...' : 'Apply Adjustment'}
         </button>
       </div>
     </div>

@@ -72,45 +72,31 @@ export function AIPhotoScreen({ onNavigate, onLogVisionMeal }: AIPhotoScreenProp
 
   return (
     <div className="flex flex-col min-h-full bg-frost">
-      {/* ZONE A: CAMERA PLATE VIEWPORT WITH PHOSPHOR DUOTONE OBJECTS & BOUNDING BOXES */}
-      <div className="relative h-64 bg-obsidian overflow-hidden shrink-0 flex flex-col items-center justify-center">
+      {/* Soft Cobalt Plate Preview */}
+      <div className="relative h-64 bg-gradient-to-br from-[#1E3A8A] via-[#2563EB] to-[#0EA5E9] overflow-hidden shrink-0 flex flex-col items-center justify-center rounded-b-[32px] shadow-md">
         {previewUrl && (
           <img
             src={previewUrl}
             alt="Uploaded meal preview"
-            className="absolute inset-0 w-full h-full object-cover opacity-50"
+            className="absolute inset-0 w-full h-full object-cover opacity-55"
           />
         )}
 
-        {/* Camera Grid Overlay */}
-        <div className="absolute inset-0 grid grid-cols-3 grid-rows-3 pointer-events-none opacity-15">
-          <div className="border-r border-b border-white" />
-          <div className="border-r border-b border-white" />
-          <div className="border-b border-white" />
-          <div className="border-r border-b border-white" />
-          <div className="border-r border-b border-white" />
-          <div className="border-b border-white" />
-          <div className="border-r border-white" />
-          <div className="border-r border-white" />
-          <div />
-        </div>
-
-        {/* Top Camera HUD Bar */}
         <div className="absolute top-3 left-4 right-4 flex items-center justify-between z-10">
           <button
             onClick={() => onNavigate('add-meal')}
-            className="w-8 h-8 rounded-full bg-white/15 text-white flex items-center justify-center backdrop-blur"
+            className="w-9 h-9 rounded-full bg-white/20 text-white flex items-center justify-center backdrop-blur-md active:scale-95 transition"
           >
             <ChevronLeft className="w-4 h-4 stroke-[2.4]" />
           </button>
-          <div className="px-3 py-1 rounded-full bg-obsidian/90 border border-cobalt-ice/40 text-cobalt-ice text-[10px] font-mono font-bold flex items-center gap-1.5">
-            <span className="w-2 h-2 rounded-full bg-cobalt-ice animate-ping" />
-            {analyzing ? 'ANALYZING PLATE...' : `AI VISION · ${items.length} ITEMS LOCKED`}
+          <div className="px-3 py-1 rounded-full bg-white/20 backdrop-blur-md text-white text-[11px] font-bold flex items-center gap-1.5">
+            <span className="w-2 h-2 rounded-full bg-white animate-pulse" />
+            {analyzing ? 'Analyzing...' : `${items.length} Items Found`}
           </div>
           <button
             onClick={() => fileRef.current?.click()}
             title="Upload meal photo"
-            className="w-8 h-8 rounded-full bg-cobalt text-white flex items-center justify-center shadow"
+            className="w-9 h-9 rounded-full bg-white text-cobalt flex items-center justify-center shadow active:scale-95 transition"
           >
             <Camera className="w-4 h-4 stroke-[2.2]" />
           </button>
@@ -118,45 +104,46 @@ export function AIPhotoScreen({ onNavigate, onLogVisionMeal }: AIPhotoScreenProp
             ref={fileRef}
             type="file"
             accept="image/*"
+            capture="environment"
             onChange={handlePhotoSelect}
             className="hidden"
           />
         </div>
 
-        {/* Stylized Plate Circle with Phosphor Duotone Food Icons Inside Bounding Boxes */}
-        <div className="relative w-48 h-48 rounded-full bg-obsidian-slate/85 border-2 border-slate-700/80 flex items-center justify-center mt-4 shadow-inner">
-          <div className="w-36 h-36 rounded-full border border-slate-700/50" />
+        {/* Plate Circle with Floating Pills (inspired by reference 2) */}
+        <div className="relative w-44 h-44 rounded-full bg-white/15 backdrop-blur-sm border border-white/30 flex items-center justify-center mt-4">
+          <div className="w-32 h-32 rounded-full border border-white/20" />
 
           {items[0] && (
-            <div className="ai-box-lock absolute -left-5 top-4 px-3 py-2 border-2 border-cobalt-ice rounded-2xl bg-cobalt-ice/15 backdrop-blur-xs flex items-center justify-center">
-              <span className="absolute -top-4 left-0 px-1.5 py-0.5 rounded bg-cobalt-ice text-obsidian font-mono text-[9px] font-extrabold shadow whitespace-nowrap">
-                {items[0].name.split(',')[0].split(' ').slice(-1)[0]} · {items[0].confidence}%
+            <div className="ai-box-lock absolute -left-8 top-4 px-2.5 py-1.5 rounded-2xl bg-white shadow-lg flex items-center gap-1.5">
+              <i className={`ph-duotone ${items[0].art} text-xl text-sky-600`} />
+              <span className="text-[11px] font-bold text-obsidian whitespace-nowrap">
+                {items[0].name.split(',')[0].split(' ').slice(-1)[0]}
               </span>
-              <i className={`ph-duotone ${items[0].art} text-3xl text-white`} />
             </div>
           )}
 
           {items[1] && (
-            <div className="ai-box-lock absolute -right-5 top-6 px-3 py-2 border-2 border-cobalt rounded-2xl bg-cobalt/20 backdrop-blur-xs flex items-center justify-center">
-              <span className="absolute -top-4 right-0 px-1.5 py-0.5 rounded bg-cobalt text-white font-mono text-[9px] font-extrabold shadow whitespace-nowrap">
-                {items[1].name.split(' ')[0]} · {items[1].confidence}%
+            <div className="ai-box-lock absolute -right-8 top-8 px-2.5 py-1.5 rounded-2xl bg-white shadow-lg flex items-center gap-1.5">
+              <i className={`ph-duotone ${items[1].art} text-xl text-emerald-600`} />
+              <span className="text-[11px] font-bold text-obsidian whitespace-nowrap">
+                {items[1].name.split(' ')[0]}
               </span>
-              <i className={`ph-duotone ${items[1].art} text-3xl text-cobalt-ice`} />
             </div>
           )}
 
           {items[2] && (
-            <div className="ai-box-lock absolute bottom-1 px-4 py-1.5 border-2 border-white/80 rounded-2xl bg-white/10 backdrop-blur-xs flex items-center justify-center">
-              <span className="absolute -bottom-3.5 px-1.5 py-0.5 rounded bg-obsidian border border-white/25 text-white font-mono text-[9px] font-bold whitespace-nowrap">
-                {items[2].name.split(' ').slice(-1)[0]} · {items[2].confidence}%
+            <div className="ai-box-lock absolute -bottom-1 px-2.5 py-1.5 rounded-2xl bg-white shadow-lg flex items-center gap-1.5">
+              <i className={`ph-duotone ${items[2].art} text-xl text-amber-500`} />
+              <span className="text-[11px] font-bold text-obsidian whitespace-nowrap">
+                {items[2].name.split(' ').slice(-1)[0]}
               </span>
-              <i className={`ph-duotone ${items[2].art} text-3xl text-white`} />
             </div>
           )}
         </div>
 
-        {/* Preset Plate Switcher */}
-        <div className="absolute bottom-2 left-3 right-3 flex justify-center gap-1.5 z-10">
+        {/* Preset Switcher */}
+        <div className="absolute bottom-3 left-3 right-3 flex justify-center gap-1.5 z-10">
           {PLATE_PRESETS.map(p => (
             <button
               key={p.key}
@@ -165,10 +152,10 @@ export function AIPhotoScreen({ onNavigate, onLogVisionMeal }: AIPhotoScreenProp
                 setActivePreset(p.key);
                 runVisionAnalysis({ preset: p.key });
               }}
-              className={`px-2 py-0.5 rounded-full text-[9px] font-mono font-bold transition ${
+              className={`px-3 py-1 rounded-full text-[11px] font-bold transition ${
                 activePreset === p.key && !previewUrl
-                  ? 'bg-cobalt text-white'
-                  : 'bg-white/10 text-slate-300 hover:bg-white/20'
+                  ? 'bg-white text-cobalt shadow-xs'
+                  : 'bg-white/20 text-white hover:bg-white/30'
               }`}
             >
               {p.label}
@@ -177,15 +164,15 @@ export function AIPhotoScreen({ onNavigate, onLogVisionMeal }: AIPhotoScreenProp
         </div>
       </div>
 
-      {/* ZONE B & C: SEGMENTED INGREDIENT CARDS WITH SLIDER + BATCH LOG */}
-      <div className="flex-1 p-4 space-y-3">
+      {/* Ingredient Cards */}
+      <div className="flex-1 p-4 space-y-3 ios-fade-up">
         <div className="flex items-center justify-between px-1">
           <div>
-            <h2 className="text-base font-extrabold text-obsidian">Detected Plate Items</h2>
-            <p className="text-xs text-slate-500">Slide or tap to adjust depth-estimated grams</p>
+            <h2 className="text-base font-extrabold text-obsidian">Detected Items</h2>
+            <p className="text-xs text-slate-500">Adjust grams before logging</p>
           </div>
-          <div className="px-3 py-1.5 rounded-xl bg-obsidian text-white font-mono text-sm font-extrabold">
-            {totalAiKcal} <span className="text-[10px] text-cobalt-ice font-normal">kcal</span>
+          <div className="px-3.5 py-1.5 rounded-full bg-white shadow-xs text-obsidian font-extrabold text-sm tabular-nums">
+            {totalAiKcal} <span className="text-xs font-medium text-slate-400">kcal</span>
           </div>
         </div>
 
@@ -196,41 +183,42 @@ export function AIPhotoScreen({ onNavigate, onLogVisionMeal }: AIPhotoScreenProp
             return (
               <div
                 key={item.id}
-                className={`segment-card p-3 space-y-2.5 transition ${
-                  item.selected ? 'border-cobalt' : 'opacity-50'
+                className={`segment-card p-3.5 space-y-2.5 transition ${
+                  item.selected ? 'ring-2 ring-cobalt/25' : 'opacity-50'
                 }`}
               >
                 <div className="flex items-center justify-between gap-2">
                   <button
                     onClick={() => toggleItem(idx)}
-                    className="flex items-center gap-2.5 text-left min-w-0"
+                    className="flex items-center gap-3 text-left min-w-0"
                   >
                     <FoodBadge art={item.art} sizeClass="w-10 h-10" iconSize="text-xl" />
                     <div className="min-w-0">
-                      <div className="text-xs font-bold text-obsidian truncate">{item.name}</div>
-                      <div className="flex items-center gap-1.5 mt-1 text-[10px] font-mono">
-                        <span className="px-1.5 py-0.5 rounded bg-cobalt-tint text-cobalt font-bold">
-                          {item.confidence}%
+                      <div className="text-[13px] font-bold text-obsidian truncate">
+                        {item.name}
+                      </div>
+                      <div className="flex items-center gap-1.5 mt-1 text-[11px] tabular-nums">
+                        <span className="font-bold text-obsidian">{itemKcal} kcal</span>
+                        <span className="px-1.5 py-0.5 rounded-md bg-violet-50 text-violet-600 font-semibold text-[10px] leading-none">
+                          {itemP}g protein
                         </span>
-                        <span className="text-obsidian font-bold">{itemKcal} kcal</span>
-                        <span className="text-cobalt font-semibold">P {itemP}g</span>
                       </div>
                     </div>
                   </button>
 
-                  <div className="flex items-center gap-1 bg-frost border border-slate-200 rounded-xl p-1 shrink-0">
+                  <div className="flex items-center gap-1 bg-frost rounded-full p-1 shrink-0">
                     <button
                       onClick={() => adjustGrams(idx, -10)}
-                      className="w-6 h-6 rounded-lg bg-white hover:bg-slate-200 text-obsidian font-mono text-xs font-extrabold shadow-2xs"
+                      className="w-6 h-6 rounded-full bg-white text-obsidian text-xs font-extrabold shadow-xs"
                     >
-                      -
+                      −
                     </button>
-                    <span className="text-[11px] font-mono font-bold w-9 text-center text-obsidian">
+                    <span className="text-xs font-bold w-10 text-center text-obsidian tabular-nums">
                       {item.grams}g
                     </span>
                     <button
                       onClick={() => adjustGrams(idx, 10)}
-                      className="w-6 h-6 rounded-lg bg-white hover:bg-slate-200 text-obsidian font-mono text-xs font-extrabold shadow-2xs"
+                      className="w-6 h-6 rounded-full bg-white text-obsidian text-xs font-extrabold shadow-xs"
                     >
                       +
                     </button>
@@ -254,10 +242,10 @@ export function AIPhotoScreen({ onNavigate, onLogVisionMeal }: AIPhotoScreenProp
         <button
           disabled={selectedItems.length === 0}
           onClick={() => onLogVisionMeal(selectedItems)}
-          className="w-full py-3.5 rounded-2xl bg-cobalt disabled:opacity-50 text-white font-bold text-sm flex items-center justify-center gap-2 hover:bg-cobalt-deep transition shadow-md"
+          className="w-full py-3.5 rounded-full bg-cobalt disabled:opacity-50 text-white font-bold text-sm flex items-center justify-center gap-2 hover:bg-cobalt-deep active:scale-95 transition shadow-md"
         >
           <span>
-            Log {selectedItems.length} Detected Items ({totalAiKcal} kcal)
+            Log {selectedItems.length} Items ({totalAiKcal} kcal)
           </span>
           <ArrowRight className="w-4 h-4 stroke-[2.4]" />
         </button>

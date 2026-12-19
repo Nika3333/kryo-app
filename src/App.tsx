@@ -342,88 +342,84 @@ export default function App() {
             <div className="h-24 shrink-0" aria-hidden="true" />
           </div>
 
-          {/* Seamless Navbar Matching Phone Navigation Bar Color (#F4F7FA) */}
-          <nav className="absolute bottom-0 left-0 right-0 bg-frost/95 backdrop-blur-xl px-2 pt-2 pb-[max(0.65rem,env(safe-area-inset-bottom))] z-30">
-            <div className="grid grid-cols-5 items-center">
+          {/* Compact iOS Liquid Glass Floating Bubble Navbar */}
+          <nav className="glass-bubble-nav absolute bottom-[max(0.7rem,env(safe-area-inset-bottom))] left-5 right-5 rounded-full px-1.5 py-1.5 z-30">
+            <div className="grid grid-cols-5 items-center gap-0.5">
               <button
                 onClick={() => setCurrentScreen('dashboard')}
-                className={`flex flex-col items-center justify-center gap-1 py-1 ${
+                className={`flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-full transition-all duration-200 active:scale-95 ${
                   currentScreen === 'dashboard' || currentScreen === 'ai-coach'
-                    ? 'text-cobalt font-extrabold'
-                    : 'text-slate-400 hover:text-obsidian font-semibold'
+                    ? 'bg-cobalt/10 text-cobalt font-bold'
+                    : 'text-slate-500 hover:text-obsidian font-medium'
                 }`}
               >
-                <Home className="w-5 h-5 stroke-[2]" />
-                <span className="text-[10px]">Home</span>
+                <Home className="w-[18px] h-[18px] stroke-[2.2]" />
+                <span className="text-[9.5px] leading-none">Home</span>
               </button>
 
               <button
                 onClick={() => setCurrentScreen('search')}
-                className={`flex flex-col items-center justify-center gap-1 py-1 ${
+                className={`flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-full transition-all duration-200 active:scale-95 ${
                   currentScreen === 'search'
-                    ? 'text-cobalt font-extrabold'
-                    : 'text-slate-400 hover:text-obsidian font-semibold'
+                    ? 'bg-cobalt/10 text-cobalt font-bold'
+                    : 'text-slate-500 hover:text-obsidian font-medium'
                 }`}
               >
-                <Search className="w-5 h-5 stroke-[2]" />
-                <span className="text-[10px]">Search</span>
+                <Search className="w-[18px] h-[18px] stroke-[2.2]" />
+                <span className="text-[9.5px] leading-none">Search</span>
               </button>
 
               <button
                 onClick={() => setCurrentScreen('add-meal')}
-                className="flex flex-col items-center justify-center -mt-5"
+                aria-label="Add Meal"
+                className="flex items-center justify-center active:scale-90 transition-transform"
               >
-                <div className="w-13 h-13 p-3.5 rounded-2xl bg-gradient-to-br from-cobalt to-cobalt-ice text-white shadow-lg flex items-center justify-center border-[3px] border-frost">
-                  <Plus className="w-5 h-5 stroke-[2.6]" />
-                </div>
-                <span
-                  className={`text-[10px] font-extrabold mt-1 ${
-                    ADD_MEAL_SUBSCREENS.includes(currentScreen)
-                      ? 'text-cobalt'
-                      : 'text-obsidian'
+                <div
+                  className={`w-11 h-11 rounded-full bg-gradient-to-br from-cobalt to-cobalt-ice text-white shadow-[0_8px_20px_-6px_rgba(37,99,235,0.65)] flex items-center justify-center ${
+                    ADD_MEAL_SUBSCREENS.includes(currentScreen) ? 'ring-2 ring-cobalt/35' : ''
                   }`}
                 >
-                  Add Meal
-                </span>
+                  <Plus className="w-5 h-5 stroke-[2.6]" />
+                </div>
               </button>
 
               <button
                 onClick={() => setCurrentScreen('analytics')}
-                className={`flex flex-col items-center justify-center gap-1 py-1 ${
+                className={`flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-full transition-all duration-200 active:scale-95 ${
                   currentScreen === 'analytics'
-                    ? 'text-cobalt font-extrabold'
-                    : 'text-slate-400 hover:text-obsidian font-semibold'
+                    ? 'bg-cobalt/10 text-cobalt font-bold'
+                    : 'text-slate-500 hover:text-obsidian font-medium'
                 }`}
               >
-                <BarChart3 className="w-5 h-5 stroke-[2]" />
-                <span className="text-[10px]">Statistics</span>
+                <BarChart3 className="w-[18px] h-[18px] stroke-[2.2]" />
+                <span className="text-[9.5px] leading-none">Stats</span>
               </button>
 
               <button
                 onClick={() => setCurrentScreen('profile')}
-                className={`flex flex-col items-center justify-center gap-1 py-1 ${
+                className={`flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-full transition-all duration-200 active:scale-95 ${
                   currentScreen === 'profile'
-                    ? 'text-cobalt font-extrabold'
-                    : 'text-slate-400 hover:text-obsidian font-semibold'
+                    ? 'bg-cobalt/10 text-cobalt font-bold'
+                    : 'text-slate-500 hover:text-obsidian font-medium'
                 }`}
               >
-                <User className="w-5 h-5 stroke-[2]" />
-                <span className="text-[10px]">Profile</span>
+                <User className="w-[18px] h-[18px] stroke-[2.2]" />
+                <span className="text-[9.5px] leading-none">Profile</span>
               </button>
             </div>
           </nav>
 
           {/* Synced Toast Notification */}
           <div
-            className={`pointer-events-none transition-all duration-200 absolute bottom-[calc(5.5rem+env(safe-area-inset-bottom))] left-4 right-4 z-50 bg-obsidian text-white px-4 py-3.5 rounded-2xl shadow-xl border border-white/10 flex items-center justify-between text-xs font-semibold ${
+            className={`pointer-events-none transition-all duration-200 absolute bottom-[calc(5.2rem+env(safe-area-inset-bottom))] left-5 right-5 z-50 bg-obsidian/92 backdrop-blur-xl text-white px-4 py-3 rounded-2xl shadow-xl flex items-center justify-between text-xs font-semibold ${
               toastMsg ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-2'
             }`}
           >
             <div className="flex items-center gap-2.5">
-              <span className="w-2.5 h-2.5 rounded-full bg-cobalt-ice shadow-[0_0_8px_#00C2FF]" />
+              <span className="w-2 h-2 rounded-full bg-cobalt-ice shadow-[0_0_8px_#38BDF8]" />
               <span>{toastMsg || ''}</span>
             </div>
-            <span className="font-mono text-cobalt-ice text-[11px]">SYNCED</span>
+            <span className="text-cobalt-ice text-[11px] font-bold">Saved</span>
           </div>
         </div>
       </main>

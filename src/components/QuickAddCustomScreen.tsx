@@ -20,10 +20,10 @@ interface QuickAddCustomScreenProps {
 }
 
 const QUICK_STAPLE_CHIPS = [
-  { name: 'Sunny-Side Eggs & Toast', art: 'ph-egg-crack', kcal: 295, p: 18, c: 24, f: 13 },
-  { name: 'Whey Isolate Shaker', art: 'ph-brandy', kcal: 130, p: 27, c: 2, f: 1.5 },
-  { name: 'Rolled Oats & Banana', art: 'ph-grains', kcal: 380, p: 14, c: 64, f: 7 },
-  { name: 'Iced Cold Brew Latte', art: 'ph-coffee', kcal: 65, p: 2, c: 9, f: 2 }
+  { name: 'Eggs & Toast', art: 'ph-egg-crack', kcal: 295, p: 18, c: 24, f: 13 },
+  { name: 'Whey Shaker', art: 'ph-brandy', kcal: 130, p: 27, c: 2, f: 1.5 },
+  { name: 'Oats & Banana', art: 'ph-grains', kcal: 380, p: 14, c: 64, f: 7 },
+  { name: 'Cold Brew Latte', art: 'ph-coffee', kcal: 65, p: 2, c: 9, f: 2 }
 ];
 
 export function QuickAddCustomScreen({
@@ -125,46 +125,39 @@ export function QuickAddCustomScreen({
   };
 
   return (
-    <div className="p-4 pb-8 space-y-4 bg-frost min-h-full">
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-2">
+    <div className="p-4 pb-6 space-y-4 bg-frost min-h-full">
+      <div className="flex items-center justify-between pt-0.5">
+        <div className="flex items-center gap-2.5">
           <button
             onClick={() => onNavigate('add-meal')}
-            className="w-8 h-8 rounded-full bg-white border border-slate-200 flex items-center justify-center text-obsidian"
+            className="w-9 h-9 rounded-full bg-white shadow-xs flex items-center justify-center text-obsidian active:scale-95 transition"
           >
             <ChevronLeft className="w-4 h-4 stroke-[2.4]" />
           </button>
-          <div>
-            <span className="text-[11px] font-mono font-bold uppercase tracking-wider text-cobalt">
-              AI &amp; Recipes
-            </span>
-            <h2 className="text-lg font-extrabold tracking-tight text-obsidian">
-              Description &amp; Custom
-            </h2>
-          </div>
+          <h2 className="text-[20px] font-extrabold tracking-tight text-obsidian">
+            AI &amp; Recipes
+          </h2>
         </div>
         <button
           onClick={() => onNavigate('dashboard')}
-          className="px-3 py-1 rounded-full bg-white border border-slate-200 text-xs font-bold text-obsidian"
+          className="px-3.5 py-1.5 rounded-full bg-white shadow-xs text-xs font-bold text-obsidian"
         >
           Done
         </button>
       </div>
 
-      {/* ZONE A: AI NATURAL LANGUAGE / DESCRIPTION INPUT CARD */}
-      <div className="hero-obsidian-card p-4 space-y-3">
+      {/* AI Description Card */}
+      <div className="ios-fade-up hero-obsidian-card p-5 space-y-3">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <Sparkles className="w-4 h-4 text-cobalt-ice" />
-            <span className="text-[11px] font-mono text-cobalt-ice font-bold">
-              AI MEAL DESCRIPTION
-            </span>
+            <Sparkles className="w-4 h-4 text-white" />
+            <span className="text-xs font-bold text-white">AI Meal Description</span>
           </div>
           <button
             onClick={handleParsePrompt}
-            className="px-2.5 py-0.5 rounded bg-cobalt text-white font-mono text-[10px] font-bold hover:bg-cobalt-deep transition"
+            className="px-3 py-1 rounded-full bg-white/20 text-white text-[11px] font-bold hover:bg-white/30 active:scale-95 transition"
           >
-            {parsing ? 'PARSING...' : 'PARSE NLP v3'}
+            {parsing ? 'Parsing...' : 'Analyze'}
           </button>
         </div>
 
@@ -173,22 +166,21 @@ export function QuickAddCustomScreen({
           value={prompt}
           onChange={e => setPrompt(e.target.value)}
           placeholder="e.g. 200g grilled chicken breast and 150g jasmine rice"
-          className="w-full p-3 rounded-xl bg-white/10 border border-white/15 text-xs font-medium text-white placeholder-slate-400 focus:outline-none focus:border-cobalt-ice"
+          className="w-full p-3.5 rounded-2xl bg-white/15 border border-white/20 text-xs font-medium text-white placeholder-white/60 focus:outline-none focus:bg-white/20"
         />
 
-        <div className="flex items-center justify-between text-[11px] font-mono text-slate-400 gap-2">
+        <div className="flex items-center justify-between text-xs text-white/85 gap-2">
           <span className="truncate">
-            Parsed:{' '}
             {parsedItems.length
               ? parsedItems.map(i => `${i.name.split(',')[0]} (${i.grams}g)`).join(' + ')
-              : 'Tap Parse NLP v3'}
+              : 'Tap Analyze'}
           </span>
-          <span className="text-cobalt-ice font-bold shrink-0">{totalQuickKcal} kcal</span>
+          <span className="font-extrabold text-white shrink-0 tabular-nums">
+            {totalQuickKcal} kcal
+          </span>
         </div>
 
-        {parseError && (
-          <div className="text-[11px] font-mono text-cobalt-ice">{parseError}</div>
-        )}
+        {parseError && <div className="text-xs text-amber-200">{parseError}</div>}
 
         <button
           disabled={parsedItems.length === 0}
@@ -199,52 +191,56 @@ export function QuickAddCustomScreen({
               'AI QUICK'
             )
           }
-          className="w-full py-2.5 rounded-xl bg-cobalt disabled:opacity-50 text-white font-bold text-xs hover:bg-cobalt-deep transition"
+          className="w-full py-2.5 rounded-full bg-white text-cobalt font-extrabold text-xs active:scale-95 transition shadow-sm"
         >
-          Log Described Meal ({totalQuickKcal} kcal)
+          Log Meal ({totalQuickKcal} kcal)
         </button>
       </div>
 
-      {/* ZONE B: CUSTOM MEAL BUILDER CARD */}
-      <div className="segment-card p-4 space-y-3">
+      {/* Custom Meal Builder */}
+      <div className="ios-fade-up segment-card p-4 space-y-3">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <i className="ph-duotone ph-cooking-pot text-cobalt text-lg" />
-            <span className="text-xs font-extrabold text-obsidian">Custom Meal Builder</span>
+            <FoodBadge art="ph-cooking-pot" sizeClass="w-8 h-8" iconSize="text-lg" />
+            <span className="text-sm font-extrabold text-obsidian">Custom Meal</span>
           </div>
-          <span className="font-mono text-xs font-extrabold text-cobalt">{totalCustomKcal} kcal</span>
+          <span className="text-xs font-extrabold text-cobalt tabular-nums">
+            {totalCustomKcal} kcal
+          </span>
         </div>
 
         <input
           type="text"
           value={customMealName}
           onChange={e => setCustomMealName(e.target.value)}
-          className="w-full px-3 py-2 rounded-xl bg-frost border border-slate-200 text-xs font-bold text-obsidian focus:outline-none focus:border-cobalt"
+          className="w-full px-3.5 py-2.5 rounded-2xl bg-frost text-xs font-bold text-obsidian focus:outline-none focus:ring-2 focus:ring-cobalt/25"
         />
 
         <div className="space-y-2">
           {customMealItems.map((item, idx) => (
             <div
               key={`${item.name}-${idx}`}
-              className="p-2.5 rounded-xl bg-frost flex items-center justify-between text-xs gap-2"
+              className="p-2.5 rounded-2xl bg-frost flex items-center justify-between text-xs gap-2"
             >
               <div className="flex items-center gap-2 min-w-0">
-                <i className={`ph-duotone ${item.art} text-cobalt text-base shrink-0`} />
-                <span className="font-semibold text-obsidian truncate">{item.name}</span>
+                <FoodBadge art={item.art} sizeClass="w-8 h-8" iconSize="text-base" />
+                <span className="font-semibold text-obsidian truncate">
+                  {item.name.split(',')[0]}
+                </span>
               </div>
               <div className="flex items-center gap-1.5 shrink-0">
                 <button
                   onClick={() => adjustCustomIngredientGrams(idx, -10)}
-                  className="w-5 h-5 rounded bg-white border border-slate-200 text-obsidian font-mono text-[10px] font-bold"
+                  className="w-6 h-6 rounded-full bg-white text-obsidian text-xs font-bold shadow-xs"
                 >
-                  -
+                  −
                 </button>
-                <span className="font-mono text-[11px] text-slate-600 min-w-[70px] text-center">
-                  {item.grams}g · <strong>{item.kcal}</strong>
+                <span className="text-[11px] font-semibold text-slate-600 tabular-nums min-w-[66px] text-center">
+                  {item.grams}g · <strong className="text-obsidian">{item.kcal}</strong>
                 </span>
                 <button
                   onClick={() => adjustCustomIngredientGrams(idx, 10)}
-                  className="w-5 h-5 rounded bg-white border border-slate-200 text-obsidian font-mono text-[10px] font-bold"
+                  className="w-6 h-6 rounded-full bg-white text-obsidian text-xs font-bold shadow-xs"
                 >
                   +
                 </button>
@@ -261,23 +257,23 @@ export function QuickAddCustomScreen({
 
         <button
           onClick={() => setShowIngredientPicker(v => !v)}
-          className="w-full py-2 rounded-xl border-[1.5px] border-dashed border-slate-300 text-xs font-bold text-cobalt hover:border-cobalt transition flex items-center justify-center gap-1"
+          className="w-full py-2.5 rounded-full bg-cobalt-soft text-cobalt text-xs font-bold hover:bg-cobalt-tint transition flex items-center justify-center gap-1"
         >
           <Plus className="w-3.5 h-3.5" />
-          <span>{showIngredientPicker ? 'Close Ingredient Picker' : 'Add Ingredient from DB'}</span>
+          <span>{showIngredientPicker ? 'Close Picker' : 'Add Ingredient'}</span>
         </button>
 
         {showIngredientPicker && (
-          <div className="max-h-36 overflow-y-auto phone-scroll space-y-1.5 p-2 rounded-xl bg-frost border border-slate-200">
+          <div className="max-h-40 overflow-y-auto phone-scroll space-y-1.5 p-2 rounded-2xl bg-frost">
             {dbFoods.map(f => (
               <button
                 key={f.id}
                 onClick={() => addIngredientFromDb(f)}
-                className="w-full p-2 rounded-lg bg-white hover:border-cobalt border border-slate-200 flex items-center justify-between text-left text-xs"
+                className="w-full p-2 rounded-xl bg-white shadow-xs flex items-center justify-between text-left text-xs"
               >
                 <span className="font-semibold text-obsidian truncate pr-2">{f.name}</span>
-                <span className="font-mono text-[10px] text-cobalt shrink-0">
-                  {f.serving} · {f.kcal} kcal
+                <span className="text-[11px] font-bold text-cobalt shrink-0 tabular-nums">
+                  {f.kcal} kcal
                 </span>
               </button>
             ))}
@@ -287,33 +283,34 @@ export function QuickAddCustomScreen({
         <button
           disabled={customMealItems.length === 0}
           onClick={() => onSaveAndLogCustomMeal(customMealName || 'Custom Meal', customMealItems)}
-          className="w-full py-2.5 rounded-xl bg-obsidian disabled:opacity-50 text-white font-bold text-xs hover:bg-obsidian-slate transition"
+          className="w-full py-3 rounded-full bg-obsidian disabled:opacity-50 text-white font-bold text-xs active:scale-95 transition"
         >
-          Save &amp; Log Custom Meal ({totalCustomKcal} kcal)
+          Save &amp; Log ({totalCustomKcal} kcal)
         </button>
       </div>
 
-      {/* Saved Custom Recipes */}
+      {/* Saved Recipes */}
       {savedMeals.length > 0 && (
-        <div className="space-y-2 pt-1">
-          <h3 className="text-xs font-mono font-bold uppercase tracking-wider text-slate-500 px-1">
-            Saved Recipes
-          </h3>
+        <div className="space-y-2 ios-fade-up">
+          <h3 className="text-sm font-extrabold text-obsidian px-1">Saved Recipes</h3>
           <div className="space-y-2">
             {savedMeals.map(recipe => (
-              <div key={recipe.id} className="segment-card p-2.5 flex items-center justify-between gap-2.5">
+              <div
+                key={recipe.id}
+                className="segment-card p-3 flex items-center justify-between gap-2.5"
+              >
                 <div className="flex items-center gap-2.5 min-w-0">
                   <FoodBadge art={recipe.art} sizeClass="w-10 h-10" iconSize="text-xl" />
                   <div className="min-w-0">
-                    <div className="text-xs font-bold text-obsidian truncate">{recipe.name}</div>
-                    <div className="text-[10px] font-mono text-slate-500">
+                    <div className="text-[13px] font-bold text-obsidian truncate">{recipe.name}</div>
+                    <div className="text-[11px] text-slate-500 tabular-nums">
                       {recipe.totalGrams}g · {recipe.totalKcal} kcal
                     </div>
                   </div>
                 </div>
                 <button
                   onClick={() => onLogParsedMeal(recipe.items, recipe.name, 'CUSTOM MEAL')}
-                  className="px-3 py-1.5 rounded-xl bg-cobalt text-white text-[11px] font-bold hover:bg-cobalt-deep transition shrink-0"
+                  className="px-3.5 py-1.5 rounded-full bg-cobalt text-white text-[11px] font-bold active:scale-95 transition shrink-0"
                 >
                   Log
                 </button>
@@ -323,23 +320,21 @@ export function QuickAddCustomScreen({
         </div>
       )}
 
-      {/* ZONE C: 1-TAP STAPLES */}
-      <div className="space-y-2 pt-1">
-        <h3 className="text-xs font-mono font-bold uppercase tracking-wider text-slate-500 px-1">
-          1-Tap Staples
-        </h3>
+      {/* 1-Tap Staples */}
+      <div className="space-y-2 ios-fade-up">
+        <h3 className="text-sm font-extrabold text-obsidian px-1">Quick Staples</h3>
         <div className="grid grid-cols-2 gap-2.5">
           {QUICK_STAPLE_CHIPS.map(chip => (
             <button
               key={chip.name}
               onClick={() => onQuickLogStaple(chip)}
-              className="segment-card p-2.5 flex items-center gap-2.5 text-left hover:border-cobalt transition"
+              className="segment-card p-3 flex items-center gap-2.5 text-left active:scale-[0.97] transition"
             >
               <FoodBadge art={chip.art} sizeClass="w-10 h-10" iconSize="text-xl" />
               <div className="min-w-0">
-                <div className="text-[11px] font-bold text-obsidian truncate">{chip.name}</div>
-                <div className="text-[10px] font-mono text-cobalt font-bold mt-0.5">
-                  {chip.kcal} kcal · P {chip.p}g
+                <div className="text-xs font-bold text-obsidian truncate">{chip.name}</div>
+                <div className="text-[11px] text-cobalt font-semibold tabular-nums mt-0.5">
+                  {chip.kcal} kcal
                 </div>
               </div>
             </button>

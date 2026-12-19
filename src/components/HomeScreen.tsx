@@ -265,15 +265,18 @@ export function HomeScreen({
           {recommended.map(food => (
             <div
               key={food.id}
-              className="segment-card px-3 py-2.5 min-w-[210px] shrink-0 flex items-center gap-2.5 active:scale-[0.98] transition-transform"
+              className="segment-card px-3 py-3 min-w-[228px] shrink-0 flex items-center gap-3 active:scale-[0.98] transition-transform"
             >
               <FoodBadge art={food.art} sizeClass="w-10 h-10" iconSize="text-xl" />
-              <div className="min-w-0 flex-1">
-                <div className="text-xs font-bold text-obsidian truncate">
+              <div className="min-w-0 flex-1 space-y-1">
+                <div className="text-[13px] font-bold text-obsidian truncate leading-tight">
                   {food.name.split(',')[0]}
                 </div>
-                <div className="text-[11px] font-medium text-slate-500 tabular-nums">
-                  {food.kcal} kcal · {food.p}g P
+                <div className="flex items-center gap-1.5 text-[11px] tabular-nums">
+                  <span className="font-bold text-obsidian">{food.kcal} kcal</span>
+                  <span className="px-1.5 py-0.5 rounded-md bg-violet-50 text-violet-600 font-semibold text-[10px] leading-none">
+                    {food.p}g protein
+                  </span>
                 </div>
               </div>
               <button
@@ -322,8 +325,17 @@ export function HomeScreen({
 
                 <div className="flex-1 min-w-0">
                   <div className="text-[13px] font-bold text-obsidian truncate">{meal.name}</div>
-                  <div className="text-[11px] font-medium text-slate-500 mt-0.5 tabular-nums">
-                    {meal.time} · {meal.grams}g · P {meal.p}g · C {meal.c}g · F {meal.f}g
+                  <div className="flex items-center gap-1.5 text-[11px] font-medium mt-1 tabular-nums flex-wrap">
+                    <span className="text-slate-400">{meal.time}</span>
+                    <span className="px-1.5 py-0.5 rounded-md bg-violet-50 text-violet-600 font-semibold text-[10px] leading-none">
+                      {meal.p}g P
+                    </span>
+                    <span className="px-1.5 py-0.5 rounded-md bg-amber-50 text-amber-600 font-semibold text-[10px] leading-none">
+                      {meal.c}g C
+                    </span>
+                    <span className="px-1.5 py-0.5 rounded-md bg-emerald-50 text-emerald-600 font-semibold text-[10px] leading-none">
+                      {meal.f}g F
+                    </span>
                   </div>
                 </div>
 
