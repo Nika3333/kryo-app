@@ -362,8 +362,8 @@ export default function App() {
         <div className="fixed inset-0 md:relative w-full md:h-[820px] md:max-w-[412px] bg-frost md:rounded-[32px] md:border-[1.5px] md:border-slate-200 md:shadow-2xl overflow-hidden flex flex-col pt-[env(safe-area-inset-top)]">
           {/* Active Screen Viewport */}
           <div ref={viewportRef} className="flex-1 overflow-y-auto phone-scroll bg-frost relative">
-            <div key={currentScreen} className="page-transition min-h-full">
-            {currentScreen === 'dashboard' && (
+            <div key={currentScreen === 'ai-coach' ? 'dashboard' : currentScreen} className="page-transition min-h-full">
+            {(currentScreen === 'dashboard' || currentScreen === 'ai-coach') && (
               <HomeScreen
                 daily={daily}
                 weekDays={weekDays}
@@ -427,16 +427,18 @@ export default function App() {
                 onToast={showToast}
               />
             )}
-            {currentScreen === 'ai-coach' && (
-              <AICoachScreen
-                remaining={daily.remaining}
-                date={selectedDate}
-                onNavigate={setCurrentScreen}
-              />
-            )}
             </div>
             <div className="h-24 shrink-0" aria-hidden="true" />
           </div>
+
+          {/* Floating iOS Glass Bubble AI Coach Overlay */}
+          {currentScreen === 'ai-coach' && (
+            <AICoachScreen
+              remaining={daily.remaining}
+              date={selectedDate}
+              onNavigate={setCurrentScreen}
+            />
+          )}
 
           {/* Compact iOS Liquid Glass Floating Bubble Navbar */}
           <nav className="glass-bubble-nav absolute bottom-[max(0.7rem,env(safe-area-inset-bottom))] left-5 right-5 rounded-full px-1.5 py-1.5 z-30">

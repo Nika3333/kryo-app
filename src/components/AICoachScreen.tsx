@@ -1,5 +1,5 @@
-import { ChevronLeft, Send, Sparkles, Trash2 } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { Send, Sparkles, Trash2, X } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
 import { kryoApi } from '../api/client';
 import type { CoachMessage, ScreenId } from '../types';
 
@@ -20,6 +20,7 @@ export function AICoachScreen({ remaining, date, onNavigate }: AICoachScreenProp
   const [input, setInput] = useState('');
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const scrollRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     kryoApi
@@ -27,6 +28,12 @@ export function AICoachScreen({ remaining, date, onNavigate }: AICoachScreenProp
       .then(res => setMessages(res.messages))
       .catch(() => setError('Could not load chat history'));
   }, []);
+
+  useEffect(() => {
+    if (scrollRef.current) {
+      scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
+    }
+  }, [messages, sending]);
 
   async function sendPrompt(preset?: string) {
     const text = (preset ?? input).trim();
@@ -55,113 +62,140 @@ export function AICoachScreen({ remaining, date, onNavigate }: AICoachScreenProp
   }
 
   return (
-    <div className="flex flex-col min-h-full bg-frost">
-      {/* Vibrant Coach Header */}
-      <div className="bg-gradient-to-br from-[#1E3A8A] via-[#2563EB] to-[#0EA5E9] text-white p-4 space-y-3 shrink-0 rounded-b-[28px] shadow-md">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2.5">
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-obsidian/25 backdrop-blur-md"
+      onClick={() => onNavigate('dashboard')}
+    >
+      {/* Floating iOS Liquid Glass Chat Bubble */}
+      <div
+        onClick={e => e.stopPropagation()}
+        className="ios-fade-up w-full max-w-[400px] h-[80dvh] max-h-[680px] rounded-[34px] bg-white/85 backdrop-blur-2xl border border-white/80 shadow-[0_28px_70px_-18px_rgba(15,23,42,0.35),inset_0_1px_0_rgba(255,255,255,0.9)] flex flex-col overflow-hidden"
+      >
+        {/* Minimal Frosted Header */}
+        <div className="px-4 py-3.5 border-b border-slate-900/5 flex items-center justify-between shrink-0 bg-white/40">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="w-9 h-9 rounded-2xl bg-gradient-to-br from-cobalt to-cyan-400 text-white flex items-center justify-center shadow-sm shrink-0">
+              <Sparkles className="w-4 h-4" />
+            </div>
+            <div className="min-w-0">
+              <div className="flex items-center gap-1.5">
+                <h2 className="text-[15px] font-extrabold text-obsidian leading-tight">
+                  AI Coach
+                </h2>
+                <span className="w-2 h-2 rounded-full bg-emerald-400 shrink-0" />
+              </div>
+              <p className="text-[11px] font-semibold text-slate-400 tabular-nums truncate">
+                {remaining.kcal.toLocaleString()} kcal · {remaining.protein}g protein left
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-1.5 shrink-0">
+            {messages.length > 0 && (
+              <button
+                onClick={handleClearChat}
+                title="Clear chat"
+                className="w-8 h-8 rounded-full bg-slate-900/5 text-slate-400 hover:text-rose-500 flex items-center justify-center active:scale-95 transition"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+              </button>
+            )}
             <button
               onClick={() => onNavigate('dashboard')}
-              className="w-9 h-9 rounded-full bg-white/20 text-white flex items-center justify-center backdrop-blur-md active:scale-95 transition"
+              aria-label="Close AI Coach"
+              className="w-8 h-8 rounded-full bg-slate-900/5 text-slate-500 flex items-center justify-center active:scale-95 transition"
             >
-              <ChevronLeft className="w-4 h-4 stroke-[2.4]" />
+              <X className="w-4 h-4 stroke-[2.4]" />
             </button>
-            <div>
-              <span className="text-[11px] font-semibold text-white/80">KRYO Intelligence</span>
-              <h2 className="text-base font-extrabold leading-tight">AI Coach</h2>
-            </div>
           </div>
-          <div className="flex items-center gap-1.5">
-            <span className="px-2.5 py-1 rounded-full bg-white/20 text-white text-[10px] font-bold">
-              Online
-            </span>
+        </div>
+
+        {/* Scrollable Messages */}
+        <div
+          ref={scrollRef}
+          className="flex-1 overflow-y-auto px-4 py-4 space-y-3 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+        >
+          {error && (
+            <div className="px-3.5 py-2.5 rounded-2xl text-xs font-semibold text-amber-800 bg-amber-50/90">
+              {error}
+            </div>
+          )}
+
+          {messages.length === 0 && !error && (
+            <div className="h-full flex flex-col items-center justify-center text-center px-6 space-y-2.5">
+              <div className="w-14 h-14 rounded-3xl bg-cobalt-soft/80 text-cobalt flex items-center justify-center shadow-xs">
+                <Sparkles className="w-7 h-7" />
+              </div>
+              <p className="text-[15px] font-extrabold text-obsidian">Ask anything about meals</p>
+              <p className="text-xs text-slate-400 leading-relaxed max-w-[240px]">
+                Get quick ideas, macro swaps, or tips tailored to your remaining{' '}
+                <strong className="text-slate-600">{remaining.kcal.toLocaleString()} kcal</strong>.
+              </p>
+            </div>
+          )}
+
+          {messages.map(msg =>
+            msg.role === 'user' ? (
+              <div key={msg.id} className="ios-fade-up flex justify-end">
+                <div className="max-w-[82%] px-4 py-2.5 rounded-[22px] rounded-br-md bg-gradient-to-br from-cobalt to-cyan-500 text-white text-[13px] font-medium leading-relaxed shadow-sm">
+                  {msg.text}
+                </div>
+              </div>
+            ) : (
+              <div key={msg.id} className="ios-fade-up flex items-end gap-2">
+                <div className="w-7 h-7 rounded-full bg-cobalt-soft text-cobalt flex items-center justify-center shrink-0">
+                  <Sparkles className="w-3.5 h-3.5" />
+                </div>
+                <div className="max-w-[82%] px-4 py-2.5 rounded-[22px] rounded-bl-md bg-white/95 text-[13px] text-obsidian leading-relaxed shadow-[0_2px_10px_-3px_rgba(15,23,42,0.08)]">
+                  {msg.text}
+                </div>
+              </div>
+            )
+          )}
+
+          {sending && (
+            <div className="flex items-end gap-2">
+              <div className="w-7 h-7 rounded-full bg-cobalt-soft text-cobalt flex items-center justify-center shrink-0">
+                <Sparkles className="w-3.5 h-3.5 animate-pulse" />
+              </div>
+              <div className="px-4 py-2.5 rounded-[22px] rounded-bl-md bg-white/95 text-xs font-semibold text-slate-400 shadow-xs">
+                Thinking...
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* Bottom Chips & Composer */}
+        <div className="p-3.5 pt-2.5 space-y-2.5 shrink-0 bg-white/50 border-t border-slate-900/5">
+          <div className="flex gap-1.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+            {QUICK_TOPICS.map(topic => (
+              <button
+                key={topic}
+                onClick={() => sendPrompt(topic)}
+                className="px-3 py-1.5 rounded-full bg-white/90 shadow-[0_2px_8px_-3px_rgba(15,23,42,0.1)] text-[11px] font-semibold text-obsidian whitespace-nowrap active:scale-95 transition shrink-0"
+              >
+                {topic}
+              </button>
+            ))}
+          </div>
+
+          <div className="flex items-center gap-2">
+            <input
+              type="text"
+              value={input}
+              onChange={e => setInput(e.target.value)}
+              onKeyDown={e => e.key === 'Enter' && sendPrompt()}
+              placeholder="Message AI Coach..."
+              className="flex-1 px-4 py-3 rounded-full bg-white/95 shadow-[inset_0_1px_2px_rgba(15,23,42,0.06)] text-[13px] font-medium text-obsidian placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-cobalt/30"
+            />
             <button
-              onClick={handleClearChat}
-              title="Clear chat"
-              className="w-8 h-8 rounded-full bg-white/15 text-white/85 hover:text-white flex items-center justify-center"
+              disabled={sending || !input.trim()}
+              onClick={() => sendPrompt()}
+              className="w-11 h-11 rounded-full bg-gradient-to-br from-cobalt to-cyan-500 text-white flex items-center justify-center shrink-0 active:scale-90 transition shadow-sm disabled:opacity-45"
             >
-              <Trash2 className="w-3.5 h-3.5" />
+              <Send className="w-4 h-4 stroke-[2.2]" />
             </button>
           </div>
-        </div>
-
-        <div className="px-3.5 py-2 rounded-2xl bg-white/15 flex items-center justify-between text-xs tabular-nums">
-          <span className="text-white/80">Remaining today</span>
-          <span className="text-white font-bold">
-            {remaining.kcal.toLocaleString()} kcal · {remaining.protein}g protein
-          </span>
-        </div>
-      </div>
-
-      {/* Chat Messages */}
-      <div className="flex-1 p-4 space-y-3 overflow-y-auto phone-scroll">
-        {error && (
-          <div className="segment-card p-3 text-xs font-semibold text-amber-800 bg-amber-50">
-            {error}
-          </div>
-        )}
-        {messages.length === 0 && !error && (
-          <div className="segment-card p-6 text-center space-y-2">
-            <div className="w-11 h-11 mx-auto rounded-2xl bg-blue-50 text-cobalt flex items-center justify-center">
-              <Sparkles className="w-5 h-5" />
-            </div>
-            <p className="text-sm font-bold text-obsidian">No messages yet</p>
-            <p className="text-xs text-slate-400">
-              Ask about meals, macros, or tips for your remaining{' '}
-              {remaining.kcal.toLocaleString()} kcal.
-            </p>
-          </div>
-        )}
-        {messages.map(msg =>
-          msg.role === 'user' ? (
-            <div key={msg.id} className="ios-fade-up flex justify-end">
-              <div className="max-w-[82%] px-4 py-2.5 rounded-3xl rounded-br-md bg-cobalt text-white text-[13px] font-medium leading-relaxed shadow-xs">
-                {msg.text}
-              </div>
-            </div>
-          ) : (
-            <div key={msg.id} className="ios-fade-up flex items-start gap-2.5">
-              <div className="w-8 h-8 rounded-2xl bg-violet-100 text-violet-600 flex items-center justify-center shrink-0 mt-0.5">
-                <Sparkles className="w-4 h-4" />
-              </div>
-              <div className="max-w-[84%] segment-card px-4 py-2.5 rounded-3xl rounded-bl-md text-[13px] text-obsidian leading-relaxed">
-                {msg.text}
-              </div>
-            </div>
-          )
-        )}
-      </div>
-
-      {/* Quick Chips & Composer */}
-      <div className="p-3 bg-transparent space-y-2.5 shrink-0">
-        <div className="flex gap-1.5 overflow-x-auto pb-0.5 phone-scroll">
-          {QUICK_TOPICS.map(topic => (
-            <button
-              key={topic}
-              onClick={() => sendPrompt(topic)}
-              className="px-3 py-1.5 rounded-full bg-white shadow-xs text-[11px] font-semibold text-obsidian whitespace-nowrap active:scale-95 transition"
-            >
-              {topic}
-            </button>
-          ))}
-        </div>
-
-        <div className="flex items-center gap-2">
-          <input
-            type="text"
-            value={input}
-            onChange={e => setInput(e.target.value)}
-            onKeyDown={e => e.key === 'Enter' && sendPrompt()}
-            placeholder="Ask about meals or macros..."
-            className="flex-1 px-4 py-3 rounded-full bg-white shadow-xs text-[13px] font-medium text-obsidian placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-cobalt/25"
-          />
-          <button
-            disabled={sending}
-            onClick={() => sendPrompt()}
-            className="w-11 h-11 rounded-full bg-cobalt text-white flex items-center justify-center shrink-0 hover:bg-cobalt-deep active:scale-90 transition shadow-sm"
-          >
-            <Send className="w-4 h-4 stroke-[2.2]" />
-          </button>
         </div>
       </div>
     </div>
