@@ -237,6 +237,8 @@ async function initSchema(db: DbAdapter): Promise<void> {
   for (const colSql of [
     'ALTER TABLE users ADD COLUMN email TEXT',
     'ALTER TABLE users ADD COLUMN password_hash TEXT',
+    'ALTER TABLE users ADD COLUMN birth_date TEXT',
+    'ALTER TABLE users ADD COLUMN onboarding_done INTEGER NOT NULL DEFAULT 0',
     'ALTER TABLE sessions ADD COLUMN expires_at TEXT',
     'ALTER TABLE foods ADD COLUMN user_id TEXT'
   ]) {

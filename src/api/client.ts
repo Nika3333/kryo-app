@@ -63,6 +63,10 @@ export const kryoApi = {
     return request<{ ok: boolean }>('/v1/auth/logout-all', { method: 'POST' });
   },
 
+  deleteAccount() {
+    return request<{ ok: boolean }>('/v1/auth/account', { method: 'DELETE' });
+  },
+
   changePassword(payload: { currentPassword?: string; newPassword: string }) {
     return request<{ ok: boolean; hasPassword: boolean }>('/v1/auth/password', {
       method: 'PUT',

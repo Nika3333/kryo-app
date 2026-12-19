@@ -150,6 +150,8 @@ export interface UserProfile {
   name: string;
   handle: string;
   email?: string | null;
+  birthDate?: string | null;
+  onboardingDone?: boolean;
   age: number;
   heightCm: number;
   weightKg: number;

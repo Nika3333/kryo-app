@@ -1,4 +1,4 @@
-import { Lock, LogOut, ShieldCheck } from 'lucide-react';
+import { Lock, LogOut, ShieldCheck, SlidersHorizontal, Trash2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { kryoApi } from '../api/client';
 import type { UserProfile } from '../types';
@@ -11,8 +11,9 @@ interface ProfileScreenProps {
   hasPassword: boolean;
   onProfileUpdated: (updated: UserProfile) => void;
   onPasswordSet: () => void;
+  onOpenOnboarding: () => void;
   onLogout: () => void;
-  onLogoutAll: () => void;
+  onDeleteAccount: () => Promise<void>;
   onToast: (msg: string) => void;
 }
 
@@ -22,8 +23,9 @@ export function ProfileScreen({
   hasPassword,
   onProfileUpdated,
   onPasswordSet,
+  onOpenOnboarding,
   onLogout,
-  onLogoutAll,
+  onDeleteAccount,
   onToast
 }: ProfileScreenProps) {
   const [draft, setDraft] = useState<UserProfile>(profile);
@@ -34,6 +36,8 @@ export function ProfileScreen({
   const [newPassword, setNewPassword] = useState('');
   const [pwSaving, setPwSaving] = useState(false);
   const [pwError, setPwError] = useState<string | null>(null);
+  const [confirmModal, setConfirmModal] = useState<'logout' | 'delete' | null>(null);
+  const [deleting, setDeleting] = useState(false);
 
   useEffect(() => {
     setDraft(profile);
@@ -82,11 +86,22 @@ export function ProfileScreen({
       setNewPassword('');
       setShowPwForm(false);
       onPasswordSet();
-      onToast('Password updated; other devices signed out');
+      onToast('Password updated');
     } catch (err) {
       setPwError(err instanceof Error ? err.message : 'Could not update password');
     } finally {
       setPwSaving(false);
+    }
+  }
+
+  async function handleConfirmDelete() {
+    setDeleting(true);
+    try {
+      await onDeleteAccount();
+    } catch (err) {
+      setDeleting(false);
+      setConfirmModal(null);
+      onToast(err instanceof Error ? err.message : 'Could not delete account');
     }
   }
 
@@ -115,7 +130,7 @@ export function ProfileScreen({
   const fPct = Math.max(0, 100 - pPct - cPct);
 
   return (
-    <div className="p-4 pb-6 space-y-4 bg-frost min-h-full">
+    <div className="p-4 pb-6 space-y-4 bg-frost min-h-full relative">
       <div className="flex items-center justify-between pt-0.5">
         <h2 className="text-[24px] font-extrabold tracking-tight text-obsidian leading-none">
           Profile
@@ -155,10 +170,11 @@ export function ProfileScreen({
                   className="w-full px-3 py-1 rounded-xl bg-white/20 text-sm font-bold text-white focus:outline-none"
                 />
                 <input
-                  type="text"
-                  value={draft.handle}
-                  onChange={e => setDraft({ ...draft, handle: e.target.value })}
-                  className="w-full px-3 py-1 rounded-xl bg-white/15 text-xs text-white/90 focus:outline-none"
+                  type="date"
+                  value={draft.birthDate || '1998-06-15'}
+                  max={new Date().toISOString().slice(0, 10)}
+                  onChange={e => setDraft({ ...draft, birthDate: e.target.value })}
+                  className="w-full px-3 py-1 rounded-xl bg-white/15 text-xs text-white/95 focus:outline-none"
                 />
                 <select
                   value={draft.activityLevel}
@@ -184,16 +200,7 @@ export function ProfileScreen({
         <div className="grid grid-cols-4 gap-2 pt-3 border-t border-white/15 text-center tabular-nums">
           <div className="p-2 rounded-2xl bg-white/15">
             <div className="text-[10px] text-white/70">Age</div>
-            {editing ? (
-              <input
-                type="number"
-                value={draft.age}
-                onChange={e => setDraft({ ...draft, age: Number(e.target.value) })}
-                className="w-full mt-0.5 bg-white/20 rounded text-center text-xs font-bold text-white"
-              />
-            ) : (
-              <div className="text-xs font-extrabold text-white mt-0.5">{draft.age}</div>
-            )}
+            <div className="text-xs font-extrabold text-white mt-0.5">{draft.age}</div>
           </div>
           <div className="p-2 rounded-2xl bg-white/15">
             <div className="text-[10px] text-white/70">Height</div>
@@ -249,9 +256,13 @@ export function ProfileScreen({
       <div className="ios-fade-up segment-card p-5 space-y-3">
         <div className="flex items-center justify-between">
           <span className="text-sm font-extrabold text-obsidian">Daily Targets</span>
-          <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-cobalt-soft text-cobalt">
-            Coached
-          </span>
+          <button
+            onClick={onOpenOnboarding}
+            className="inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-1 rounded-full bg-cobalt-soft text-cobalt active:scale-95 transition"
+          >
+            <SlidersHorizontal className="w-3 h-3" />
+            <span>Goal Wizard</span>
+          </button>
         </div>
         <div className="grid grid-cols-2 gap-2.5 text-xs tabular-nums">
           <div className="p-3 rounded-2xl bg-orange-50 flex justify-between items-center gap-2">
@@ -350,7 +361,7 @@ export function ProfileScreen({
         </div>
       </div>
 
-      {/* Security & Sign-In Methods */}
+      {/* Security & Account */}
       <div className="ios-fade-up segment-card p-5 space-y-3">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
@@ -396,7 +407,13 @@ export function ProfileScreen({
           className="w-full py-2.5 rounded-full bg-frost text-obsidian text-xs font-bold flex items-center justify-center gap-1.5 active:scale-95 transition"
         >
           <Lock className="w-3.5 h-3.5" />
-          <span>{showPwForm ? 'Cancel Password Change' : hasPassword ? 'Change Password' : 'Set Password'}</span>
+          <span>
+            {showPwForm
+              ? 'Cancel Password Change'
+              : hasPassword
+                ? 'Change Password'
+                : 'Set Password'}
+          </span>
         </button>
 
         {showPwForm && (
@@ -437,20 +454,81 @@ export function ProfileScreen({
 
         <div className="grid grid-cols-2 gap-2 pt-1">
           <button
-            onClick={onLogout}
-            className="py-2.5 rounded-full bg-rose-50 text-rose-600 text-xs font-bold flex items-center justify-center gap-1.5 active:scale-95 transition"
+            onClick={() => setConfirmModal('logout')}
+            className="py-2.5 rounded-full bg-slate-100 text-obsidian text-xs font-bold flex items-center justify-center gap-1.5 active:scale-95 transition"
           >
             <LogOut className="w-3.5 h-3.5" />
             <span>Sign Out</span>
           </button>
           <button
-            onClick={onLogoutAll}
-            className="py-2.5 rounded-full bg-slate-100 text-slate-700 text-xs font-bold active:scale-95 transition"
+            onClick={() => setConfirmModal('delete')}
+            className="py-2.5 rounded-full bg-rose-50 text-rose-600 text-xs font-bold flex items-center justify-center gap-1.5 active:scale-95 transition"
           >
-            Sign Out All
+            <Trash2 className="w-3.5 h-3.5" />
+            <span>Delete Account</span>
           </button>
         </div>
       </div>
+
+      {/* Confirmation Modal */}
+      {confirmModal && (
+        <div className="fixed inset-0 z-50 bg-obsidian/45 backdrop-blur-sm flex items-center justify-center p-5">
+          <div className="ios-fade-up w-full max-w-[330px] bg-white rounded-[28px] p-5 space-y-4 shadow-2xl text-center">
+            <div
+              className={`w-12 h-12 mx-auto rounded-2xl flex items-center justify-center ${
+                confirmModal === 'delete'
+                  ? 'bg-rose-50 text-rose-600'
+                  : 'bg-slate-100 text-obsidian'
+              }`}
+            >
+              {confirmModal === 'delete' ? (
+                <Trash2 className="w-5 h-5" />
+              ) : (
+                <LogOut className="w-5 h-5" />
+              )}
+            </div>
+            <div className="space-y-1">
+              <h3 className="text-base font-extrabold text-obsidian">
+                {confirmModal === 'delete' ? 'Delete Account?' : 'Sign Out?'}
+              </h3>
+              <p className="text-xs text-slate-500 leading-relaxed">
+                {confirmModal === 'delete'
+                  ? 'Are you sure? This will permanently delete your account, meals, custom foods, and chat history.'
+                  : 'Are you sure you want to sign out of KRYO on this device?'}
+              </p>
+            </div>
+            <div className="grid grid-cols-2 gap-2 pt-1">
+              <button
+                disabled={deleting}
+                onClick={() => setConfirmModal(null)}
+                className="py-2.5 rounded-full bg-frost text-obsidian text-xs font-bold active:scale-95 transition"
+              >
+                Cancel
+              </button>
+              <button
+                disabled={deleting}
+                onClick={() => {
+                  if (confirmModal === 'delete') {
+                    handleConfirmDelete();
+                  } else {
+                    setConfirmModal(null);
+                    onLogout();
+                  }
+                }}
+                className={`py-2.5 rounded-full text-white text-xs font-bold active:scale-95 transition disabled:opacity-60 ${
+                  confirmModal === 'delete' ? 'bg-rose-600' : 'bg-cobalt'
+                }`}
+              >
+                {deleting
+                  ? 'Deleting...'
+                  : confirmModal === 'delete'
+                    ? 'Yes, Delete'
+                    : 'Yes, Sign Out'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

@@ -346,3 +346,52 @@ test('Full isolation across users for meals, custom foods, password change, and 
   const afterLogout = await apiJson('/v1/auth/me', { headers: authA }, 'none');
   assert.equal(afterLogout.status, 401);
 });
+
+test('Profile persists birthDate/onboardingDone and DELETE /v1/auth/account removes only that user', async () => {
+  const regDel = await apiJson<{ token: string }>(
+    '/v1/auth/register',
+    {
+      method: 'POST',
+      body: JSON.stringify({
+        name: 'Temp User',
+        email: 'temp.delete@example.com',
+        password: 'Password123'
+      })
+    },
+    'none'
+  );
+  assert.equal(regDel.status, 201);
+  const authDel = { Authorization: `Bearer ${regDel.data.token}` };
+
+  const birthDate = '1998-06-15';
+  const updated = await apiJson<{ birthDate: string; age: number; onboardingDone: boolean }>(
+    '/v1/users/profile',
+    {
+      method: 'PUT',
+      headers: authDel,
+      body: JSON.stringify({ birthDate, heightCm: 178, onboardingDone: true })
+    },
+    'none'
+  );
+  assert.equal(updated.status, 200);
+  assert.equal(updated.data.birthDate, birthDate);
+  assert.equal(updated.data.onboardingDone, true);
+  assert.ok(updated.data.age >= 25 && updated.data.age <= 35);
+
+  const deleted = await apiJson<{ ok: boolean }>(
+    '/v1/auth/account',
+    { method: 'DELETE', headers: authDel },
+    'none'
+  );
+  assert.equal(deleted.status, 200);
+  assert.equal(deleted.data.ok, true);
+
+  // Deleted user's token is now invalid
+  const meAfterDelete = await apiJson('/v1/auth/me', { headers: authDel }, 'none');
+  assert.equal(meAfterDelete.status, 401);
+
+  // Primary user is completely unaffected
+  const primaryMe = await apiJson<{ user: { email: string } }>('/v1/auth/me');
+  assert.equal(primaryMe.status, 200);
+  assert.equal(primaryMe.data.user.email, 'alex.test@example.com');
+});

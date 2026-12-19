@@ -143,6 +143,8 @@ interface UserRow {
   handle: string;
   email?: string | null;
   password_hash?: string | null;
+  birth_date?: string | null;
+  onboarding_done?: number | null;
   age: number;
   height_cm: number;
   weight_kg: number;
@@ -205,6 +207,8 @@ function formatUserProfile(u: UserRow) {
     name: u.name,
     handle: u.handle,
     email: u.email ?? null,
+    birthDate: u.birth_date ?? null,
+    onboardingDone: Boolean(u.onboarding_done),
     age: Number(u.age),
     heightCm: Number(u.height_cm),
     weightKg: Number(u.weight_kg),
@@ -689,6 +693,25 @@ export function createV1Router(db: DbAdapter): Router {
     try {
       const userId = String(res.locals.userId);
       await db.execute('DELETE FROM sessions WHERE user_id = $1', [userId]);
+      clearSessionCookie(req, res);
+      res.json({ ok: true });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  // Permanently delete the authenticated user's account and ALL their private data
+  router.delete('/auth/account', async (req, res, next) => {
+    try {
+      const userId = String(res.locals.userId);
+      await db.execute('DELETE FROM meal_logs WHERE user_id = $1', [userId]);
+      await db.execute('DELETE FROM weight_logs WHERE user_id = $1', [userId]);
+      await db.execute('DELETE FROM custom_meals WHERE user_id = $1', [userId]);
+      await db.execute('DELETE FROM coach_messages WHERE user_id = $1', [userId]);
+      await db.execute('DELETE FROM foods WHERE user_id = $1', [userId]);
+      await db.execute('DELETE FROM user_identities WHERE user_id = $1', [userId]);
+      await db.execute('DELETE FROM sessions WHERE user_id = $1', [userId]);
+      await db.execute('DELETE FROM users WHERE id = $1', [userId]);
       clearSessionCookie(req, res);
       res.json({ ok: true });
     } catch (err) {
@@ -1586,6 +1609,27 @@ export function createV1Router(db: DbAdapter): Router {
       const b = req.body ?? {};
       const now = new Date().toISOString();
 
+      let nextBirthDate = current.birth_date ?? null;
+      let nextAge = Math.round(clampNum(b.age, 10, 120, Number(current.age)));
+      if (typeof b.birthDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(b.birthDate)) {
+        nextBirthDate = b.birthDate;
+        const dob = new Date(`${b.birthDate}T12:00:00Z`);
+        const today = new Date();
+        let years = today.getUTCFullYear() - dob.getUTCFullYear();
+        const mDiff = today.getUTCMonth() - dob.getUTCMonth();
+        if (mDiff < 0 || (mDiff === 0 && today.getUTCDate() < dob.getUTCDate())) {
+          years -= 1;
+        }
+        nextAge = Math.round(clampNum(years, 10, 120, nextAge));
+      }
+
+      const nextOnboardingDone =
+        typeof b.onboardingDone === 'boolean'
+          ? b.onboardingDone
+            ? 1
+            : 0
+          : Number(current.onboarding_done ?? 0);
+
       await db.execute(
         `UPDATE users SET
           name = $1,
@@ -1602,12 +1646,15 @@ export function createV1Router(db: DbAdapter): Router {
           target_protein = $12,
           target_carbs = $13,
           target_fat = $14,
-          updated_at = $15
-        WHERE id = $16`,
+          birth_date = $15,
+          onboarding_done = $16,
+          tdee_kcal = $17,
+          updated_at = $18
+        WHERE id = $19`,
         [
           b.name !== undefined ? sanitizeText(b.name, 80) || current.name : current.name,
           b.handle !== undefined ? sanitizeText(b.handle, 40) || current.handle : current.handle,
-          Math.round(clampNum(b.age, 10, 120, Number(current.age))),
+          nextAge,
           Math.round(clampNum(b.heightCm, 80, 260, Number(current.height_cm)) * 10) / 10,
           Math.round(clampNum(b.weightKg, 20, 400, Number(current.weight_kg)) * 10) / 10,
           Math.round(clampNum(b.targetWeightKg, 20, 400, Number(current.target_weight_kg)) * 10) / 10,
@@ -1619,6 +1666,9 @@ export function createV1Router(db: DbAdapter): Router {
           Math.round(clampNum(b.targetProtein, 0, 1000, Number(current.target_protein))),
           Math.round(clampNum(b.targetCarbs, 0, 1000, Number(current.target_carbs))),
           Math.round(clampNum(b.targetFat, 0, 1000, Number(current.target_fat))),
+          nextBirthDate,
+          nextOnboardingDone,
+          Math.round(clampNum(b.tdeeKcal, 800, 10000, Number(current.tdee_kcal))),
           now,
           userId
         ]

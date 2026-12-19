@@ -5,6 +5,7 @@ import { AddMealHubScreen } from './components/AddMealHubScreen';
 import { AICoachScreen } from './components/AICoachScreen';
 import { AIPhotoScreen } from './components/AIPhotoScreen';
 import { AuthScreen } from './components/AuthScreen';
+import { OnboardingFlow } from './components/OnboardingFlow';
 import { BarcodeScreen } from './components/BarcodeScreen';
 import { HomeScreen } from './components/HomeScreen';
 import { ProfileScreen } from './components/ProfileScreen';
@@ -63,6 +64,7 @@ export default function App() {
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [linkedProviders, setLinkedProviders] = useState<string[]>([]);
   const [hasPassword, setHasPassword] = useState(true);
+  const [showOnboarding, setShowOnboarding] = useState(false);
   const [currentScreen, setCurrentScreen] = useState<ScreenId>('dashboard');
   const [selectedDate, setSelectedDate] = useState<string>(DEFAULT_DAILY.date);
   const [daily, setDaily] = useState<DailyLogsResponse>(DEFAULT_DAILY);
@@ -129,15 +131,17 @@ export default function App() {
     await kryoApi.logout().catch(() => {});
     setIsAuthenticated(false);
     setLinkedProviders([]);
+    setShowOnboarding(false);
     setDaily(DEFAULT_DAILY);
     setWeekDays([]);
     setCurrentScreen('dashboard');
   };
 
-  const handleLogoutAll = async () => {
-    await kryoApi.logoutAll().catch(() => {});
+  const handleDeleteAccount = async () => {
+    await kryoApi.deleteAccount();
     setIsAuthenticated(false);
     setLinkedProviders([]);
+    setShowOnboarding(false);
     setDaily(DEFAULT_DAILY);
     setWeekDays([]);
     setCurrentScreen('dashboard');
@@ -330,7 +334,22 @@ export default function App() {
           setProfile(session.user);
           setLinkedProviders(session.providers || []);
           setHasPassword(Boolean(session.hasPassword));
+          setShowOnboarding(!session.user.onboardingDone);
           setIsAuthenticated(true);
+        }}
+      />
+    );
+  }
+
+  if (showOnboarding || !profile.onboardingDone) {
+    return (
+      <OnboardingFlow
+        profile={profile}
+        onComplete={updated => {
+          setProfile(updated);
+          setShowOnboarding(false);
+          refreshData(selectedDate).catch(() => {});
+          showToast('Your daily plan is ready');
         }}
       />
     );
@@ -402,8 +421,9 @@ export default function App() {
                   refreshData(selectedDate).catch(() => {});
                 }}
                 onPasswordSet={() => setHasPassword(true)}
+                onOpenOnboarding={() => setShowOnboarding(true)}
                 onLogout={handleLogout}
-                onLogoutAll={handleLogoutAll}
+                onDeleteAccount={handleDeleteAccount}
                 onToast={showToast}
               />
             )}
