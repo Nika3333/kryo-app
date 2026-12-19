@@ -1743,6 +1743,15 @@ export function createV1Router(db: DbAdapter): Router {
       const b = req.body ?? {};
       const now = new Date().toISOString();
 
+      if (b.name !== undefined) {
+        const candidateName = sanitizeText(b.name, 80);
+        const blockedNamePattern = /\b(fuck|shit|bitch|nigger|nigga|faggot|cunt|retard|whore|slut|dick|pussy|asshole|hitler|nazi)\b/i;
+        if (blockedNamePattern.test(candidateName)) {
+          res.status(400).json({ error: 'Please choose an appropriate display name' });
+          return;
+        }
+      }
+
       let nextBirthDate = current.birth_date ?? null;
       let nextAge = Math.round(clampNum(b.age, 10, 120, Number(current.age)));
       if (typeof b.birthDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(b.birthDate)) {

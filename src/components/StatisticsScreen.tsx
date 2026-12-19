@@ -67,7 +67,7 @@ export function StatisticsScreen({
   async function loadAnalytics() {
     const [exp, logs] = await Promise.all([
       kryoApi.getExpenditureAnalytics('30d', activeGoal),
-      kryoApi.getWeekSummary(42).catch(() => ({ days: weekDays }))
+      kryoApi.getWeeklyLogs(undefined, 42).catch(() => ({ days: weekDays }))
     ]);
     setAnalytics(exp);
     if (logs?.days?.length) setMonthLogs(logs.days);

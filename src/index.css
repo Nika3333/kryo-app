@@ -138,20 +138,20 @@ body,
   animation: iosFadeUp 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
-@keyframes aiScaleFromBtn {
+@keyframes iosSheetReveal {
   0% {
     opacity: 0;
-    transform: scale(0.16);
+    transform: translateY(26px) scale(0.96);
   }
   100% {
     opacity: 1;
-    transform: scale(1);
+    transform: translateY(0) scale(1);
   }
 }
 
 .ai-scale-from-btn {
-  transform-origin: 88% 8%;
-  animation: aiScaleFromBtn 0.28s cubic-bezier(0.16, 1, 0.3, 1) both;
+  transform-origin: 50% 60%;
+  animation: iosSheetReveal 0.34s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 /* Subtle Liquid Glass pill button */

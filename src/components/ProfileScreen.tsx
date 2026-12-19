@@ -34,28 +34,45 @@ function getActivityMultiplier(level: string): number {
   return 1.55;
 }
 
-function resizeImageToDataUrl(file: File, maxSize = 256): Promise<string> {
+function readFileAsDataUrl(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
-    reader.onload = () => {
-      const img = new Image();
-      img.onload = () => {
-        const canvas = document.createElement('canvas');
-        const scale = Math.min(maxSize / img.width, maxSize / img.height, 1);
-        const w = Math.max(1, Math.round(img.width * scale));
-        const h = Math.max(1, Math.round(img.height * scale));
-        canvas.width = w;
-        canvas.height = h;
-        const ctx = canvas.getContext('2d');
-        if (!ctx) return reject(new Error('Canvas unavailable'));
-        ctx.drawImage(img, 0, 0, w, h);
-        resolve(canvas.toDataURL('image/jpeg', 0.82));
-      };
-      img.onerror = () => reject(new Error('Could not read image'));
-      img.src = String(reader.result);
-    };
+    reader.onload = () => resolve(String(reader.result));
     reader.onerror = () => reject(new Error('Could not read file'));
     reader.readAsDataURL(file);
+  });
+}
+
+function renderCroppedAvatar(
+  src: string,
+  offsetX: number,
+  offsetY: number,
+  zoom: number,
+  viewportSize = 220,
+  outputSize = 256
+): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => {
+      const canvas = document.createElement('canvas');
+      canvas.width = outputSize;
+      canvas.height = outputSize;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return reject(new Error('Canvas unavailable'));
+      const coverScale = Math.max(viewportSize / img.width, viewportSize / img.height);
+      const scale = coverScale * zoom * (outputSize / viewportSize);
+      const drawW = img.width * scale;
+      const drawH = img.height * scale;
+      const ratio = outputSize / viewportSize;
+      const dx = outputSize / 2 - drawW / 2 + offsetX * ratio;
+      const dy = outputSize / 2 - drawH / 2 + offsetY * ratio;
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillRect(0, 0, outputSize, outputSize);
+      ctx.drawImage(img, dx, dy, drawW, drawH);
+      resolve(canvas.toDataURL('image/jpeg', 0.84));
+    };
+    img.onerror = () => reject(new Error('Could not process image'));
+    img.src = src;
   });
 }
 
@@ -92,6 +109,11 @@ export function ProfileScreen({
 
   const [confirmModal, setConfirmModal] = useState<'logout' | 'delete' | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const [cropSrc, setCropSrc] = useState<string | null>(null);
+  const [cropZoom, setCropZoom] = useState(1);
+  const [cropOffset, setCropOffset] = useState({ x: 0, y: 0 });
+  const [savingCrop, setSavingCrop] = useState(false);
+  const dragRef = useRef<{ x: number; y: number; ox: number; oy: number } | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -158,15 +180,31 @@ export function ProfileScreen({
     const file = e.target.files?.[0];
     if (!file) return;
     try {
-      const dataUrl = await resizeImageToDataUrl(file, 256);
-      setDraft(prev => ({ ...prev, avatarUrl: dataUrl }));
-      const updated = await kryoApi.updateUserProfile({ avatarUrl: dataUrl });
-      onProfileUpdated(updated);
-      onToast('Profile photo updated');
+      const dataUrl = await readFileAsDataUrl(file);
+      setCropZoom(1);
+      setCropOffset({ x: 0, y: 0 });
+      setCropSrc(dataUrl);
     } catch (err) {
-      onToast(err instanceof Error ? err.message : 'Could not upload photo');
+      onToast(err instanceof Error ? err.message : 'Could not open photo');
     } finally {
       e.target.value = '';
+    }
+  }
+
+  async function handleSaveCroppedAvatar() {
+    if (!cropSrc) return;
+    setSavingCrop(true);
+    try {
+      const cropped = await renderCroppedAvatar(cropSrc, cropOffset.x, cropOffset.y, cropZoom);
+      setDraft(prev => ({ ...prev, avatarUrl: cropped }));
+      const updated = await kryoApi.updateUserProfile({ avatarUrl: cropped });
+      onProfileUpdated(updated);
+      setCropSrc(null);
+      onToast('Profile photo updated');
+    } catch (err) {
+      onToast(err instanceof Error ? err.message : 'Could not save photo');
+    } finally {
+      setSavingCrop(false);
     }
   }
 
@@ -438,9 +476,9 @@ export function ProfileScreen({
             <button
               type="button"
               onClick={autoCalculateTargets}
-              className="inline-flex items-center gap-1 text-[11px] font-bold text-cobalt active:opacity-70"
+              className="liquid-glass-btn inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold active:scale-95 transition"
             >
-              <Sparkles className="w-3.5 h-3.5" />
+              <Sparkles className="w-3 h-3" />
               <span>Auto-calculate</span>
             </button>
           </div>
@@ -585,6 +623,87 @@ export function ProfileScreen({
         >
           {saving ? 'Saving...' : 'Save Changes'}
         </button>
+
+        {/* Minimal Circular Photo Crop & Position Modal */}
+        {cropSrc && (
+          <div className="fixed inset-0 z-[60] w-full h-[100dvh] bg-black/75 backdrop-blur-md flex items-center justify-center p-5">
+            <div className="ios-fade-up w-full max-w-[330px] rounded-[30px] bg-[#141824] border border-white/10 p-5 space-y-4 text-center shadow-2xl">
+              <div className="space-y-0.5">
+                <h3 className="text-sm font-extrabold text-white">Adjust Photo</h3>
+                <p className="text-[11px] text-white/55">Drag to position & zoom to crop</p>
+              </div>
+
+              <div
+                onPointerDown={e => {
+                  e.currentTarget.setPointerCapture(e.pointerId);
+                  dragRef.current = {
+                    x: e.clientX,
+                    y: e.clientY,
+                    ox: cropOffset.x,
+                    oy: cropOffset.y
+                  };
+                }}
+                onPointerMove={e => {
+                  if (!dragRef.current) return;
+                  const dx = e.clientX - dragRef.current.x;
+                  const dy = e.clientY - dragRef.current.y;
+                  setCropOffset({
+                    x: Math.max(-160, Math.min(160, dragRef.current.ox + dx)),
+                    y: Math.max(-160, Math.min(160, dragRef.current.oy + dy))
+                  });
+                }}
+                onPointerUp={() => {
+                  dragRef.current = null;
+                }}
+                className="relative w-[220px] h-[220px] mx-auto rounded-full overflow-hidden border-2 border-white/80 bg-black touch-none cursor-grab active:cursor-grabbing select-none"
+              >
+                <img
+                  src={cropSrc}
+                  alt="Crop preview"
+                  draggable={false}
+                  style={{
+                    transform: `translate(${cropOffset.x}px, ${cropOffset.y}px) scale(${cropZoom})`,
+                    transformOrigin: 'center'
+                  }}
+                  className="w-full h-full object-cover pointer-events-none"
+                />
+              </div>
+
+              <div className="flex items-center gap-3 px-1">
+                <span className="text-[10px] font-bold text-white/60">1x</span>
+                <input
+                  type="range"
+                  min={1}
+                  max={3}
+                  step={0.05}
+                  value={cropZoom}
+                  onChange={e => setCropZoom(Number(e.target.value))}
+                  className="flex-1 accent-cobalt"
+                />
+                <span className="text-[10px] font-bold text-white/60">3x</span>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  disabled={savingCrop}
+                  onClick={() => setCropSrc(null)}
+                  className="py-2.5 rounded-full bg-white/10 text-white text-xs font-bold active:scale-95 transition"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  disabled={savingCrop}
+                  onClick={handleSaveCroppedAvatar}
+                  className="py-2.5 rounded-full bg-cobalt text-white text-xs font-bold active:scale-95 transition disabled:opacity-60"
+                >
+                  {savingCrop ? 'Saving...' : 'Use Photo'}
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
       </div>
     );
   }
