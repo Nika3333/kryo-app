@@ -203,6 +203,63 @@ export function createV1Router(db: DbAdapter): Router {
     }
   });
 
+  // 7-day rolling summary for Home mini date rings
+  router.get('/logs/week', async (req, res, next) => {
+    try {
+      const endDateStr =
+        typeof req.query.endDate === 'string' && req.query.endDate
+          ? req.query.endDate
+          : DEFAULT_LOG_DATE;
+      const days = Math.min(14, Math.max(3, Number(req.query.days) || 7));
+      const user = await db.queryOne<UserRow>('SELECT target_kcal FROM users WHERE id = $1', [
+        DEFAULT_USER_ID
+      ]);
+      const targetKcal = Number(user?.target_kcal ?? 2050);
+
+      const dates: string[] = [];
+      const end = new Date(`${endDateStr}T12:00:00Z`);
+      for (let i = days - 1; i >= 0; i--) {
+        const d = new Date(end.getTime() - i * 86400_000);
+        dates.push(d.toISOString().slice(0, 10));
+      }
+
+      const startDateStr = dates[0];
+      const rows = await db.query<{
+        log_date: string;
+        total_kcal: number | string;
+        meal_count: number | string;
+      }>(
+        `SELECT log_date, SUM(kcal) AS total_kcal, COUNT(*) AS meal_count
+         FROM meal_logs
+         WHERE user_id = $1 AND log_date >= $2 AND log_date <= $3
+         GROUP BY log_date`,
+        [DEFAULT_USER_ID, startDateStr, endDateStr]
+      );
+
+      const byDate = new Map<string, { kcal: number; count: number }>();
+      for (const r of rows) {
+        byDate.set(r.log_date, {
+          kcal: Math.round(Number(r.total_kcal ?? 0)),
+          count: Number(r.meal_count ?? 0)
+        });
+      }
+
+      res.json({
+        endDate: endDateStr,
+        targetKcal,
+        days: dates.map(date => {
+          const entry = byDate.get(date);
+          const kcal = entry?.kcal ?? 0;
+          const mealCount = entry?.count ?? 0;
+          const pct = Math.min(100, Math.round((kcal / Math.max(1, targetKcal)) * 100));
+          return { date, kcal, targetKcal, pct, mealCount };
+        })
+      });
+    } catch (err) {
+      next(err);
+    }
+  });
+
   router.post('/logs/daily', async (req, res, next) => {
     try {
       const body = req.body ?? {};

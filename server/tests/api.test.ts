@@ -56,6 +56,20 @@ test('GET /v1/logs/daily returns seeded daily telemetry and meals', async () => 
   assert.ok(data.recommended.length >= 3);
 });
 
+test('GET /v1/logs/week returns 7-day mini progress summary', async () => {
+  const { status, data } = await apiJson<{
+    targetKcal: number;
+    days: Array<{ date: string; kcal: number; pct: number; mealCount: number }>;
+  }>('/v1/logs/week?days=7');
+
+  assert.equal(status, 200);
+  assert.equal(data.days.length, 7);
+  assert.equal(data.targetKcal, 2050);
+  const todayEntry = data.days[data.days.length - 1];
+  assert.equal(todayEntry.kcal, 1015);
+  assert.equal(todayEntry.mealCount, 3);
+});
+
 test('POST /v1/logs/daily and DELETE /v1/logs/daily/:id persist meal logs', async () => {
   const created = await apiJson<{ loggedId: string; totals: { kcal: number }; meals: unknown[] }>(
     '/v1/logs/daily',

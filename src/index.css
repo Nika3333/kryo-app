@@ -83,3 +83,33 @@ body,
 .ph-duotone {
   --ph-duotone-opacity: 0.24;
 }
+
+@keyframes iosFadeUp {
+  0% {
+    opacity: 0;
+    transform: translateY(10px) scale(0.985);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.ios-fade-up {
+  animation: iosFadeUp 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes softPulse {
+  0%, 100% {
+    opacity: 0.55;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.06);
+  }
+}
+
+.ios-soft-pulse {
+  animation: softPulse 2.8s ease-in-out infinite;
+}

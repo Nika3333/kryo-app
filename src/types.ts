@@ -47,6 +47,14 @@ export interface FoodItem {
   sodium?: number;
 }
 
+export interface WeeklyDaySummary {
+  date: string;
+  kcal: number;
+  targetKcal: number;
+  pct: number;
+  mealCount: number;
+}
+
 export interface DailyLogsResponse {
   date: string;
   targets: {

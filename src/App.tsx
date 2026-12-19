@@ -17,7 +17,8 @@ import type {
   ParsedNaturalItem,
   ScreenId,
   UserProfile,
-  VisionDetectedItem
+  VisionDetectedItem,
+  WeeklyDaySummary
 } from './types';
 
 const ADD_MEAL_SUBSCREENS: ScreenId[] = [
@@ -60,9 +61,12 @@ export default function App() {
   const [currentScreen, setCurrentScreen] = useState<ScreenId>('dashboard');
   const [selectedDate, setSelectedDate] = useState<string>(DEFAULT_DAILY.date);
   const [daily, setDaily] = useState<DailyLogsResponse>(DEFAULT_DAILY);
+  const [weekDays, setWeekDays] = useState<WeeklyDaySummary[]>([]);
   const [profile, setProfile] = useState<UserProfile>(DEFAULT_PROFILE);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
   const toastTimerRef = useRef<number | null>(null);
+
+  const todayStr = new Date().toISOString().slice(0, 10);
 
   const showToast = useCallback((msg: string) => {
     setToastMsg(msg);
@@ -76,13 +80,15 @@ export default function App() {
 
   const refreshData = useCallback(async (dateOverride?: string) => {
     const targetDate = dateOverride || selectedDate;
-    const [dailyData, profileData] = await Promise.all([
+    const [dailyData, weekData, profileData] = await Promise.all([
       kryoApi.getDailyLogs(targetDate),
+      kryoApi.getWeeklyLogs(todayStr, 7),
       kryoApi.getUserProfile()
     ]);
     setDaily(dailyData);
+    setWeekDays(weekData.days);
     setProfile(profileData);
-  }, [selectedDate]);
+  }, [selectedDate, todayStr]);
 
   useEffect(() => {
     refreshData(selectedDate).catch(err => {
@@ -91,12 +97,16 @@ export default function App() {
     });
   }, [selectedDate, refreshData, showToast]);
 
-  const handleChangeDate = (deltaDays: number) => {
-    const d = new Date(`${selectedDate}T12:00:00`);
-    d.setDate(d.getDate() + deltaDays);
-    const next = d.toISOString().slice(0, 10);
-    setSelectedDate(next);
+  const handleSelectDate = (date: string) => {
+    setSelectedDate(date);
   };
+
+  const refreshWeekStrip = useCallback(() => {
+    kryoApi
+      .getWeeklyLogs(todayStr, 7)
+      .then(res => setWeekDays(res.days))
+      .catch(() => {});
+  }, [todayStr]);
 
   const handleQuickLogFood = async (food: FoodItem, ratio = 1) => {
     try {
@@ -113,6 +123,7 @@ export default function App() {
         f: Math.round(food.f * ratio * 10) / 10
       });
       setDaily(updated);
+      refreshWeekStrip();
       showToast(`Logged ${food.name}`);
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Failed to log meal');
@@ -123,6 +134,7 @@ export default function App() {
     try {
       const updated = await kryoApi.deleteMeal(id, selectedDate);
       setDaily(updated);
+      refreshWeekStrip();
       showToast('Removed meal entry');
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Failed to remove meal');
@@ -151,6 +163,7 @@ export default function App() {
         f: totalF
       });
       setDaily(updated);
+      refreshWeekStrip();
       setCurrentScreen('dashboard');
       showToast(`Logged AI plate (${totalKcal} kcal)`);
     } catch (err) {
@@ -174,6 +187,7 @@ export default function App() {
         f: Math.round(product.f * multiplier * 10) / 10
       });
       setDaily(updated);
+      refreshWeekStrip();
       setCurrentScreen('dashboard');
       showToast(`Added ${product.name} (${kcal} kcal)`);
     } catch (err) {
@@ -206,6 +220,7 @@ export default function App() {
         f: totalF
       });
       setDaily(updated);
+      refreshWeekStrip();
       setCurrentScreen('dashboard');
       showToast(`Logged ${label} (${totalKcal} kcal)`);
     } catch (err) {
@@ -244,6 +259,7 @@ export default function App() {
         f: staple.f
       });
       setDaily(updated);
+      refreshWeekStrip();
       setCurrentScreen('dashboard');
       showToast(`Logged ${staple.name} (${staple.kcal} kcal)`);
     } catch (err) {
@@ -261,10 +277,11 @@ export default function App() {
             {currentScreen === 'dashboard' && (
               <HomeScreen
                 daily={daily}
+                weekDays={weekDays}
                 onNavigate={setCurrentScreen}
                 onQuickLogFood={f => handleQuickLogFood(f, 1)}
                 onDeleteMeal={handleDeleteMeal}
-                onChangeDate={handleChangeDate}
+                onSelectDate={handleSelectDate}
               />
             )}
             {currentScreen === 'search' && (
@@ -325,8 +342,8 @@ export default function App() {
             <div className="h-24 shrink-0" aria-hidden="true" />
           </div>
 
-          {/* Borderless Edge-to-Edge Translucent 5-Tab Bottom Navigation Bar */}
-          <nav className="absolute bottom-0 left-0 right-0 bg-white/85 backdrop-blur-xl px-2 pt-2 pb-[max(0.65rem,env(safe-area-inset-bottom))] z-30">
+          {/* Seamless Navbar Matching Phone Navigation Bar Color (#F4F7FA) */}
+          <nav className="absolute bottom-0 left-0 right-0 bg-frost/95 backdrop-blur-xl px-2 pt-2 pb-[max(0.65rem,env(safe-area-inset-bottom))] z-30">
             <div className="grid grid-cols-5 items-center">
               <button
                 onClick={() => setCurrentScreen('dashboard')}
@@ -356,7 +373,7 @@ export default function App() {
                 onClick={() => setCurrentScreen('add-meal')}
                 className="flex flex-col items-center justify-center -mt-5"
               >
-                <div className="w-13 h-13 p-3.5 rounded-2xl bg-gradient-to-br from-cobalt to-cobalt-ice text-white shadow-lg flex items-center justify-center border-[3px] border-white">
+                <div className="w-13 h-13 p-3.5 rounded-2xl bg-gradient-to-br from-cobalt to-cobalt-ice text-white shadow-lg flex items-center justify-center border-[3px] border-frost">
                   <Plus className="w-5 h-5 stroke-[2.6]" />
                 </div>
                 <span

@@ -6,7 +6,8 @@ import type {
   FoodItem,
   ParsedNaturalItem,
   UserProfile,
-  VisionDetectedItem
+  VisionDetectedItem,
+  WeeklyDaySummary
 } from '../types';
 
 async function request<T>(url: string, options?: RequestInit): Promise<T> {
@@ -28,6 +29,14 @@ export const kryoApi = {
   getDailyLogs(date?: string) {
     const qs = date ? `?date=${encodeURIComponent(date)}` : '';
     return request<DailyLogsResponse>(`/v1/logs/daily${qs}`);
+  },
+
+  getWeeklyLogs(endDate?: string, days = 7) {
+    const params = new URLSearchParams({ days: String(days) });
+    if (endDate) params.set('endDate', endDate);
+    return request<{ endDate: string; targetKcal: number; days: WeeklyDaySummary[] }>(
+      `/v1/logs/week?${params.toString()}`
+    );
   },
 
   logMeal(payload: {
