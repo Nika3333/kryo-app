@@ -1,10 +1,12 @@
 import { ChevronLeft, Plus, Search } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { kryoApi } from '../api/client';
 import type { FoodItem } from '../types';
 import { FoodBadge } from './FoodBadge';
 
 interface SearchScreenProps {
+  autoFocusSearch?: boolean;
+  onAutoFocusHandled?: () => void;
   onLogFood: (food: FoodItem, ratio: number) => void;
   onToast: (msg: string) => void;
 }
@@ -15,7 +17,13 @@ const TABS = [
   { id: 'Custom', label: 'Custom', apiTab: 'Custom' }
 ] as const;
 
-export function SearchScreen({ onLogFood, onToast }: SearchScreenProps) {
+export function SearchScreen({
+  autoFocusSearch,
+  onAutoFocusHandled,
+  onLogFood,
+  onToast
+}: SearchScreenProps) {
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
   const [query, setQuery] = useState('');
   const [tab, setTab] = useState<(typeof TABS)[number]['id']>('Recent');
   const [foods, setFoods] = useState<FoodItem[]>([]);
@@ -46,6 +54,15 @@ export function SearchScreen({ onLogFood, onToast }: SearchScreenProps) {
       .catch(() => {})
       .finally(() => setLoading(false));
   };
+
+  useEffect(() => {
+    if (!autoFocusSearch) return;
+    const t = window.setTimeout(() => {
+      searchInputRef.current?.focus();
+      onAutoFocusHandled?.();
+    }, 60);
+    return () => window.clearTimeout(t);
+  }, [autoFocusSearch, onAutoFocusHandled]);
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -232,7 +249,9 @@ export function SearchScreen({ onLogFood, onToast }: SearchScreenProps) {
         <div className="relative">
           <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
           <input
+            ref={searchInputRef}
             type="text"
+            autoFocus={Boolean(autoFocusSearch)}
             value={query}
             onChange={e => setQuery(e.target.value)}
             placeholder="Search chicken, avocado, oats..."

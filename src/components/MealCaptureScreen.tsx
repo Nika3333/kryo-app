@@ -9,6 +9,7 @@ import {
   RotateCcw,
   ScanBarcode,
   Search,
+  ShieldCheck,
   Sparkles,
   Trash2,
   X,
@@ -31,6 +32,7 @@ interface MealCaptureScreenProps {
   mode: CaptureMode;
   onModeChange: (mode: CaptureMode) => void;
   onNavigate: (screen: ScreenId) => void;
+  onOpenSearch: () => void;
   onLogVisionMeal: (items: VisionDetectedItem[]) => Promise<void>;
   onLogBarcode: (product: BarcodeProduct, multiplier: number) => Promise<void>;
   onLogParsedMeal: (items: ParsedNaturalItem[], label: string, source: string) => Promise<void>;
@@ -58,6 +60,7 @@ export function MealCaptureScreen({
   mode,
   onModeChange,
   onNavigate,
+  onOpenSearch,
   onLogVisionMeal,
   onLogBarcode,
   onLogParsedMeal,
@@ -217,13 +220,49 @@ export function MealCaptureScreen({
   // Sync camera cleanly with active mode
   useEffect(() => {
     stopCamera();
-    if (mode === 'photo' && !previewUrl) {
+    if (mode === 'photo' && !previewUrl && document.visibilityState === 'visible') {
       startCamera('photo');
-    } else if (mode === 'barcode' && !barcodeProduct) {
+    } else if (mode === 'barcode' && !barcodeProduct && document.visibilityState === 'visible') {
       startCamera('barcode');
     }
     return () => stopCamera();
   }, [mode, previewUrl, barcodeProduct, startCamera, stopCamera]);
+
+  // Privacy guard: immediately kill camera stream when app is minimized, locked, or closed
+  useEffect(() => {
+    const handleVisibility = () => {
+      if (document.hidden || document.visibilityState !== 'visible') {
+        stopCamera();
+      } else if (mode === 'photo' && !previewUrl) {
+        startCamera('photo');
+      } else if (mode === 'barcode' && !barcodeProduct) {
+        startCamera('barcode');
+      }
+    };
+    const handleShutdown = () => {
+      stopCamera();
+      setPreviewUrl(null);
+      setVisionItems([]);
+    };
+
+    document.addEventListener('visibilitychange', handleVisibility);
+    window.addEventListener('pagehide', handleShutdown);
+    window.addEventListener('beforeunload', handleShutdown);
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibility);
+      window.removeEventListener('pagehide', handleShutdown);
+      window.removeEventListener('beforeunload', handleShutdown);
+    };
+  }, [mode, previewUrl, barcodeProduct, startCamera, stopCamera]);
+
+  // Clear temporary photo data from memory whenever leaving Photo mode
+  useEffect(() => {
+    if (mode !== 'photo') {
+      setPreviewUrl(null);
+      setVisionItems([]);
+      setPhotoError(null);
+    }
+  }, [mode]);
 
   // Load saved custom meals when entering AI mode
   useEffect(() => {
@@ -287,7 +326,17 @@ export function MealCaptureScreen({
 
   const handlePhotoSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    // Reset input immediately so file reference isn't held
+    e.target.value = '';
     if (!file) return;
+    if (!file.type.startsWith('image/')) {
+      setPhotoError('Please choose a valid image file.');
+      return;
+    }
+    if (file.size > 10 * 1024 * 1024) {
+      setPhotoError('Image must be smaller than 10 MB.');
+      return;
+    }
     const reader = new FileReader();
     reader.onload = () => {
       const dataUrl = typeof reader.result === 'string' ? reader.result : '';
@@ -297,7 +346,6 @@ export function MealCaptureScreen({
       runVisionAnalysis({ filename: file.name, imageBase64: dataUrl });
     };
     reader.readAsDataURL(file);
-    e.target.value = '';
   };
 
   // ===== AI Handlers =====
@@ -393,6 +441,8 @@ export function MealCaptureScreen({
         <button
           onClick={() => {
             stopCamera();
+            setPreviewUrl(null);
+            setVisionItems([]);
             onNavigate('add-meal');
           }}
           aria-label="Back to Add Meal"
@@ -423,8 +473,8 @@ export function MealCaptureScreen({
           {/* ================= PHOTO SCAN MODE ================= */}
           {mode === 'photo' && (
             <>
-              {/* Framed Rounded Camera Card (NOT full-screen) */}
-              <div className="relative w-full h-[360px] rounded-[30px] overflow-hidden bg-[#0F172A] shadow-lg border border-slate-900/10">
+              {/* Framed Rounded Camera Card (generous size, NOT full-screen) */}
+              <div className="relative w-full h-[55dvh] min-h-[410px] max-h-[510px] rounded-[30px] overflow-hidden bg-[#0F172A] shadow-lg border border-slate-900/10">
                 {previewUrl ? (
                   <img
                     src={previewUrl}
@@ -525,12 +575,22 @@ export function MealCaptureScreen({
                   </button>
 
                   <button
-                    onClick={() => onNavigate('search')}
+                    onClick={() => {
+                      stopCamera();
+                      onOpenSearch();
+                    }}
                     aria-label="Search food"
                     className="w-12 h-12 rounded-full bg-white shadow-sm border border-slate-900/5 flex items-center justify-center text-obsidian active:scale-95 transition"
                   >
                     <Search className="w-5 h-5 stroke-[2]" />
                   </button>
+                </div>
+              )}
+
+              {!previewUrl && (
+                <div className="flex items-center justify-center gap-1.5 text-[10.5px] font-medium text-slate-400">
+                  <ShieldCheck className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+                  <span>Camera pauses when minimized · Photos aren&apos;t stored</span>
                 </div>
               )}
 
@@ -683,7 +743,7 @@ export function MealCaptureScreen({
               {!barcodeProduct ? (
                 <>
                   {/* Framed Rounded Barcode Camera Card */}
-                  <div className="relative w-full h-[360px] rounded-[30px] overflow-hidden bg-[#0F172A] shadow-lg border border-slate-900/10">
+                  <div className="relative w-full h-[55dvh] min-h-[410px] max-h-[510px] rounded-[30px] overflow-hidden bg-[#0F172A] shadow-lg border border-slate-900/10">
                     {cameraActive ? (
                       <video
                         ref={videoRef}

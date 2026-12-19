@@ -64,6 +64,8 @@ export default function App() {
   const [hasPassword, setHasPassword] = useState(true);
   const [showOnboarding, setShowOnboarding] = useState(false);
   const [currentScreen, setCurrentScreen] = useState<ScreenId>('dashboard');
+  const [addMealOpen, setAddMealOpen] = useState(false);
+  const [searchAutoFocus, setSearchAutoFocus] = useState(false);
   const [selectedDate, setSelectedDate] = useState<string>(DEFAULT_DAILY.date);
   const [daily, setDaily] = useState<DailyLogsResponse>(DEFAULT_DAILY);
   const [weekDays, setWeekDays] = useState<WeeklyDaySummary[]>([]);
@@ -376,6 +378,21 @@ export default function App() {
     );
   }
 
+  const handleOpenSearch = () => {
+    setAddMealOpen(false);
+    setSearchAutoFocus(true);
+    setCurrentScreen('search');
+  };
+
+  const handleNavigate = (screen: ScreenId) => {
+    if (screen === 'add-meal') {
+      setAddMealOpen(true);
+      return;
+    }
+    setAddMealOpen(false);
+    setCurrentScreen(screen);
+  };
+
   const isCaptureScreen =
     currentScreen === 'ai-photo' ||
     currentScreen === 'barcode' ||
@@ -420,7 +437,7 @@ export default function App() {
               <HomeScreen
                 daily={daily}
                 weekDays={weekDays}
-                onNavigate={setCurrentScreen}
+                onNavigate={handleNavigate}
                 onQuickLogFood={f => handleQuickLogFood(f, 1)}
                 onUpdateMeal={handleUpdateMeal}
                 onDeleteMeal={handleDeleteMeal}
@@ -428,19 +445,19 @@ export default function App() {
               />
             )}
             {currentScreen === 'search' && (
-              <SearchScreen onLogFood={handleQuickLogFood} onToast={showToast} />
-            )}
-            {currentScreen === 'add-meal' && (
-              <AddMealHubScreen
-                onNavigate={setCurrentScreen}
-                onQuickLogFood={f => handleQuickLogFood(f, 1)}
+              <SearchScreen
+                autoFocusSearch={searchAutoFocus}
+                onAutoFocusHandled={() => setSearchAutoFocus(false)}
+                onLogFood={handleQuickLogFood}
+                onToast={showToast}
               />
             )}
             {isCaptureScreen && (
               <MealCaptureScreen
                 mode={captureMode}
                 onModeChange={handleCaptureModeChange}
-                onNavigate={setCurrentScreen}
+                onNavigate={handleNavigate}
+                onOpenSearch={handleOpenSearch}
                 onLogVisionMeal={handleLogVisionMeal}
                 onLogBarcode={handleLogBarcode}
                 onLogParsedMeal={handleLogParsedMeal}
@@ -514,13 +531,13 @@ export default function App() {
               </button>
 
               <button
-                onClick={() => setCurrentScreen('add-meal')}
+                onClick={() => setAddMealOpen(true)}
                 aria-label="Add Meal"
                 className="flex items-center justify-center active:scale-90 transition-transform"
               >
                 <div
                   className={`w-11 h-11 rounded-full bg-gradient-to-br from-cobalt to-cobalt-ice text-white shadow-[0_8px_20px_-6px_rgba(37,99,235,0.65)] flex items-center justify-center ${
-                    ADD_MEAL_SUBSCREENS.includes(currentScreen) ? 'ring-2 ring-cobalt/35' : ''
+                    addMealOpen || ADD_MEAL_SUBSCREENS.includes(currentScreen) ? 'ring-2 ring-cobalt/35' : ''
                   }`}
                 >
                   <Plus className="w-5 h-5 stroke-[2.6]" />
@@ -552,6 +569,19 @@ export default function App() {
               </button>
             </div>
           </nav>
+          )}
+
+          {/* Add Meal Slide-Up Sheet Overlay */}
+          {addMealOpen && (
+            <AddMealHubScreen
+              onClose={() => setAddMealOpen(false)}
+              onNavigate={handleNavigate}
+              onOpenSearch={handleOpenSearch}
+              onQuickLogFood={f => {
+                handleQuickLogFood(f, 1);
+                setAddMealOpen(false);
+              }}
+            />
           )}
 
           {/* Synced Toast Notification */}
