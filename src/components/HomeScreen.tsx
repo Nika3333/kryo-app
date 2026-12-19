@@ -52,10 +52,10 @@ export function HomeScreen({
   const macroRows = [
     {
       label: 'Protein',
-      icon: 'ph-fork-knife',
-      iconWrap: 'bg-cyan-50 text-cyan-600',
-      bar: 'bg-gradient-to-r from-cyan-400 to-sky-500',
-      track: 'bg-cyan-100/80',
+      icon: 'ph-barbell',
+      iconWrap: 'bg-emerald-50 text-emerald-600',
+      bar: 'bg-gradient-to-r from-emerald-400 to-teal-500',
+      track: 'bg-emerald-100/80',
       value: Math.round(totals.protein),
       target: targets.protein,
       pct: pctP
@@ -277,7 +277,7 @@ export function HomeScreen({
                     <i className="ph-duotone ph-fire text-[11px] text-rose-500" />
                     {food.kcal} kcal
                   </span>
-                  <span className="px-1.5 py-0.5 rounded-md bg-cyan-50 text-cyan-600 font-semibold text-[10px] leading-none">
+                  <span className="px-1.5 py-0.5 rounded-md bg-emerald-50 text-emerald-600 font-semibold text-[10px] leading-none">
                     {food.p}g protein
                   </span>
                 </div>
@@ -330,7 +330,7 @@ export function HomeScreen({
                   <div className="text-[13px] font-bold text-obsidian truncate">{meal.name}</div>
                   <div className="flex items-center gap-1.5 text-[11px] font-medium mt-1 tabular-nums flex-wrap">
                     <span className="text-slate-400">{meal.time}</span>
-                    <span className="px-1.5 py-0.5 rounded-md bg-cyan-50 text-cyan-600 font-semibold text-[10px] leading-none">
+                    <span className="px-1.5 py-0.5 rounded-md bg-emerald-50 text-emerald-600 font-semibold text-[10px] leading-none">
                       {meal.p}g P
                     </span>
                     <span className="px-1.5 py-0.5 rounded-md bg-yellow-50 text-yellow-600 font-semibold text-[10px] leading-none">

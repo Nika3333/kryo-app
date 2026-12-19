@@ -235,7 +235,7 @@ export function BarcodeScreen({ onNavigate, onLogBarcode }: BarcodeScreenProps) 
                   </span>
                 </div>
                 <div className="h-2.5 rounded-full bg-frost overflow-hidden flex">
-                  <div className="bg-cyan-500 h-full" style={{ width: `${pPct}%` }} />
+                  <div className="bg-emerald-500 h-full" style={{ width: `${pPct}%` }} />
                   <div className="bg-yellow-400 h-full" style={{ width: `${cPct}%` }} />
                   <div className="bg-orange-500 h-full" style={{ width: `${fPct}%` }} />
                 </div>
@@ -251,9 +251,9 @@ export function BarcodeScreen({ onNavigate, onLogBarcode }: BarcodeScreenProps) 
                     {Math.round(product.kcal * multiplier)}
                   </div>
                 </div>
-                <div className="p-2.5 rounded-2xl bg-cyan-50">
-                  <div className="text-[10px] text-cyan-600 font-semibold">Protein</div>
-                  <div className="text-sm font-extrabold text-cyan-700 mt-0.5">
+                <div className="p-2.5 rounded-2xl bg-emerald-50">
+                  <div className="text-[10px] text-emerald-600 font-semibold">Protein</div>
+                  <div className="text-sm font-extrabold text-emerald-700 mt-0.5">
                     {(product.p * multiplier).toFixed(1)}g
                   </div>
                 </div>
