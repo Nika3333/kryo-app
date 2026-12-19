@@ -65,6 +65,13 @@ export default function App() {
   const [profile, setProfile] = useState<UserProfile>(DEFAULT_PROFILE);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
   const toastTimerRef = useRef<number | null>(null);
+  const viewportRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (viewportRef.current) {
+      viewportRef.current.scrollTop = 0;
+    }
+  }, [currentScreen]);
 
   const todayStr = new Date().toISOString().slice(0, 10);
 
@@ -273,7 +280,8 @@ export default function App() {
       <main className="flex-1 flex flex-col items-center justify-center md:py-6">
         <div className="fixed inset-0 md:relative w-full md:h-[820px] md:max-w-[412px] bg-frost md:rounded-[32px] md:border-[1.5px] md:border-slate-200 md:shadow-2xl overflow-hidden flex flex-col pt-[env(safe-area-inset-top)]">
           {/* Active Screen Viewport */}
-          <div className="flex-1 overflow-y-auto phone-scroll bg-frost relative">
+          <div ref={viewportRef} className="flex-1 overflow-y-auto phone-scroll bg-frost relative">
+            <div key={currentScreen} className="page-transition min-h-full">
             {currentScreen === 'dashboard' && (
               <HomeScreen
                 daily={daily}
@@ -339,6 +347,7 @@ export default function App() {
                 onNavigate={setCurrentScreen}
               />
             )}
+            </div>
             <div className="h-24 shrink-0" aria-hidden="true" />
           </div>
 

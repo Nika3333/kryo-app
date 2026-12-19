@@ -213,17 +213,20 @@ export function ProfileScreen({ profile, onProfileUpdated, onToast }: ProfileScr
           </span>
         </div>
         <div className="grid grid-cols-2 gap-2.5 text-xs tabular-nums">
-          <div className="p-3 rounded-2xl bg-frost flex justify-between items-center gap-2">
-            <span className="text-slate-500 font-medium">Calories</span>
+          <div className="p-3 rounded-2xl bg-orange-50 flex justify-between items-center gap-2">
+            <span className="text-orange-600 font-medium flex items-center gap-1">
+              <i className="ph-duotone ph-fire text-sm" />
+              <span>Calories</span>
+            </span>
             {editing ? (
               <input
                 type="number"
                 value={draft.targetKcal}
                 onChange={e => setDraft({ ...draft, targetKcal: Number(e.target.value) })}
-                className="w-16 text-right px-2 py-0.5 rounded-lg bg-white font-bold text-obsidian"
+                className="w-16 text-right px-2 py-0.5 rounded-lg bg-white font-bold text-orange-700"
               />
             ) : (
-              <strong className="text-obsidian">{draft.targetKcal.toLocaleString()}</strong>
+              <strong className="text-orange-700">{draft.targetKcal.toLocaleString()}</strong>
             )}
           </div>
           <div className="p-3 rounded-2xl bg-violet-50 flex justify-between items-center gap-2">

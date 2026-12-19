@@ -196,18 +196,23 @@ export function HomeScreen({
         </div>
       )}
 
-      {/* Vibrant Hero Calorie Card (no "In · Left" pill) */}
-      <div key={`hero-${date}`} className="ios-fade-up hero-obsidian-card p-5">
+      {/* Vibrant Fire Calorie Hero Card (Kalorio-inspired) */}
+      <div key={`hero-${date}`} className="ios-fade-up hero-calorie-card p-5">
         <div className="flex items-center justify-between gap-4">
           <div>
-            <span className="text-xs font-semibold text-white/80">Daily Calories</span>
-            <div className="flex items-baseline gap-2 mt-1">
+            <div className="flex items-center gap-1.5">
+              <div className="w-6 h-6 rounded-full bg-white/20 flex items-center justify-center">
+                <i className="ph-duotone ph-fire text-white text-sm" />
+              </div>
+              <span className="text-xs font-semibold text-white/90">Daily Calories</span>
+            </div>
+            <div className="flex items-baseline gap-2 mt-1.5">
               <span className="text-[42px] font-extrabold tracking-tight text-white tabular-nums leading-none">
                 {remaining.kcal}
               </span>
-              <span className="text-sm font-semibold text-white/75">left</span>
+              <span className="text-sm font-semibold text-white/80">left</span>
             </div>
-            <div className="text-xs font-medium text-white/75 mt-2 tabular-nums">
+            <div className="text-xs font-medium text-white/80 mt-2 tabular-nums">
               {totals.kcal} / {targets.kcal} kcal
             </div>
           </div>
@@ -215,10 +220,10 @@ export function HomeScreen({
           <div
             className="relative w-20 h-20 rounded-full flex items-center justify-center shrink-0 transition-all duration-500"
             style={{
-              background: `conic-gradient(#FFFFFF ${pctKcal}%, rgba(255,255,255,0.24) ${pctKcal}% 100%)`
+              background: `conic-gradient(#FFFFFF ${pctKcal}%, rgba(255,255,255,0.26) ${pctKcal}% 100%)`
             }}
           >
-            <div className="w-[66px] h-[66px] rounded-full bg-cobalt flex flex-col items-center justify-center">
+            <div className="w-[66px] h-[66px] rounded-full bg-[#F97316] flex flex-col items-center justify-center">
               <span className="text-base font-extrabold text-white tabular-nums leading-none">
                 {pctKcal}%
               </span>

@@ -242,9 +242,12 @@ export function BarcodeScreen({ onNavigate, onLogBarcode }: BarcodeScreenProps) 
               </div>
 
               <div className="grid grid-cols-4 gap-2 text-center tabular-nums">
-                <div className="p-2.5 rounded-2xl bg-frost">
-                  <div className="text-[10px] text-slate-400 font-medium">Calories</div>
-                  <div className="text-sm font-extrabold text-obsidian mt-0.5">
+                <div className="p-2.5 rounded-2xl bg-orange-50">
+                  <div className="text-[10px] text-orange-600 font-semibold flex items-center justify-center gap-0.5">
+                    <i className="ph-duotone ph-fire text-xs" />
+                    <span>Calories</span>
+                  </div>
+                  <div className="text-sm font-extrabold text-orange-700 mt-0.5">
                     {Math.round(product.kcal * multiplier)}
                   </div>
                 </div>

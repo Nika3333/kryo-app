@@ -78,6 +78,29 @@ body,
   box-shadow: 0 18px 34px -18px rgba(37, 99, 235, 0.52);
 }
 
+/* Warm red-orange fire calorie hero card (Kalorio-inspired) */
+.hero-calorie-card {
+  background: linear-gradient(135deg, #E11D48 0%, #F97316 55%, #FB923C 100%);
+  color: #FFFFFF;
+  border-radius: 28px;
+  box-shadow: 0 18px 34px -18px rgba(249, 115, 22, 0.58);
+}
+
+@keyframes pageTransition {
+  0% {
+    opacity: 0;
+    transform: translateY(8px) scale(0.992);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.page-transition {
+  animation: pageTransition 0.24s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
 /* iOS-style Liquid Glass floating bubble navbar */
 .glass-bubble-nav {
   background: rgba(255, 255, 255, 0.58);
