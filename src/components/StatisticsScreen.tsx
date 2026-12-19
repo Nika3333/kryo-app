@@ -24,7 +24,6 @@ export function StatisticsScreen({
 }: StatisticsScreenProps) {
   const [analytics, setAnalytics] = useState<ExpenditureAnalytics | null>(null);
   const [weighInInput, setWeighInInput] = useState('');
-  const [savingCheckIn, setSavingCheckIn] = useState(false);
 
   const activeGoal = profile.goalStrategy || 'Cut (-0.5 kg/wk)';
   const isImperial = profile.units.includes('Imperial');
@@ -56,17 +55,6 @@ export function StatisticsScreen({
       onToast(`Logged ${raw.toFixed(1)} ${weightUnit}`);
     } catch (err) {
       onToast(err instanceof Error ? err.message : 'Failed to log weight');
-    }
-  }
-
-  async function handleApplyCheckIn() {
-    setSavingCheckIn(true);
-    try {
-      await kryoApi.applyCheckIn(activeGoal);
-      await onApplyCheckInSuccess();
-      onToast('Targets updated (+65 kcal)');
-    } finally {
-      setSavingCheckIn(false);
     }
   }
 
@@ -257,40 +245,6 @@ export function StatisticsScreen({
             Log
           </button>
         </div>
-      </div>
-
-      {/* Weekly Check-In Card */}
-      <div className="ios-fade-up segment-card p-5 space-y-3">
-        <div className="flex items-center gap-2.5">
-          <div className="w-9 h-9 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
-            <i className="ph-duotone ph-sparkle text-lg" />
-          </div>
-          <div>
-            <div className="text-[14px] font-extrabold text-obsidian leading-tight">
-              Weekly Check-In
-            </div>
-            <div className="text-[11px] font-medium text-slate-400">
-              {analytics?.checkIn.date ?? 'Dec 14'} ·{' '}
-              {(analytics?.recommendedDailyKcal ?? profile.targetKcal).toLocaleString()} kcal/day
-            </div>
-          </div>
-        </div>
-
-        <p className="text-xs text-slate-500 leading-relaxed">
-          Expenditure climbed{' '}
-          <strong className="text-obsidian">+{analytics?.checkIn.deltaKcal ?? 65} kcal/day</strong>.
-          Add{' '}
-          <strong className="text-obsidian">+{analytics?.checkIn.carbsDeltaGrams ?? 16}g carbs</strong>{' '}
-          to match your latest pace.
-        </p>
-
-        <button
-          disabled={savingCheckIn}
-          onClick={handleApplyCheckIn}
-          className="w-full py-3 rounded-full bg-cobalt text-white font-extrabold text-xs active:scale-95 transition disabled:opacity-60 shadow-xs"
-        >
-          {savingCheckIn ? 'Updating...' : 'Apply Adjustment'}
-        </button>
       </div>
     </div>
   );

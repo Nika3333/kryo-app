@@ -1,5 +1,6 @@
 import { Pencil, Plus, Sparkles, Trash2, X } from 'lucide-react';
 import { useState } from 'react';
+import { kryoApi } from '../api/client';
 import type { DailyLogsResponse, FoodItem, MealLog, ScreenId, WeeklyDaySummary } from '../types';
 import { APP_VERSION } from '../version';
 import { FoodBadge } from './FoodBadge';
@@ -31,11 +32,13 @@ export function HomeScreen({
   onQuickLogFood,
   onUpdateMeal,
   onDeleteMeal,
-  onSelectDate
+  onSelectDate: _onSelectDate
 }: HomeScreenProps) {
   const { targets, totals, remaining, meals, recommended, date } = daily;
-  const [dayBubbleOpen, setDayBubbleOpen] = useState(false);
+  const [bubbleDay, setBubbleDay] = useState<DailyLogsResponse | null>(null);
+  const [loadingBubble, setLoadingBubble] = useState(false);
   const [editingMeal, setEditingMeal] = useState<MealLog | null>(null);
+  const [editingDate, setEditingDate] = useState<string>(date);
   const [editDraft, setEditDraft] = useState({
     name: '',
     grams: '',
@@ -54,23 +57,42 @@ export function HomeScreen({
   const pctC = Math.min(100, Math.round((totals.carbs / Math.max(1, targets.carbs)) * 100));
   const pctF = Math.min(100, Math.round((totals.fat / Math.max(1, targets.fat)) * 100));
 
-  const titleLabel = isToday
-    ? 'Today'
-    : new Date(`${date}T12:00:00`).toLocaleDateString('en-US', {
-        weekday: 'short',
-        month: 'short',
-        day: 'numeric'
-      });
+  const formatDateLabel = (d: string) =>
+    d === todayStr
+      ? 'Today'
+      : new Date(`${d}T12:00:00`).toLocaleDateString('en-US', {
+          weekday: 'short',
+          month: 'short',
+          day: 'numeric'
+        });
 
-  const handleDayPress = (dayDate: string) => {
-    if (dayDate !== date) {
-      onSelectDate(dayDate);
+  const titleLabel = formatDateLabel(date);
+
+  const handleDayPress = async (dayDate: string) => {
+    if (dayDate === date) {
+      setBubbleDay(daily);
+      return;
     }
-    setDayBubbleOpen(true);
+    setLoadingBubble(true);
+    setBubbleDay({
+      ...daily,
+      date: dayDate,
+      meals: [],
+      totals: { kcal: 0, protein: 0, carbs: 0, fat: 0 }
+    });
+    try {
+      const res = await kryoApi.getDailyLogs(dayDate);
+      setBubbleDay(res);
+    } catch {
+      // Keep empty preview if request fails
+    } finally {
+      setLoadingBubble(false);
+    }
   };
 
-  const startEditMeal = (meal: MealLog) => {
+  const startEditMeal = (meal: MealLog, targetDate: string = date) => {
     setEditingMeal(meal);
+    setEditingDate(targetDate);
     setEditDraft({
       name: meal.name,
       grams: String(meal.grams),
@@ -85,21 +107,46 @@ export function HomeScreen({
     if (!editingMeal) return;
     setSavingEdit(true);
     try {
-      await onUpdateMeal(
-        editingMeal.id,
-        {
-          name: editDraft.name.trim() || editingMeal.name,
-          grams: Number(editDraft.grams) || editingMeal.grams,
-          kcal: Number(editDraft.kcal) || 0,
-          p: Number(editDraft.p) || 0,
-          c: Number(editDraft.c) || 0,
-          f: Number(editDraft.f) || 0
-        },
-        date
-      );
+      const payload = {
+        name: editDraft.name.trim() || editingMeal.name,
+        grams: Number(editDraft.grams) || editingMeal.grams,
+        kcal: Number(editDraft.kcal) || 0,
+        p: Number(editDraft.p) || 0,
+        c: Number(editDraft.c) || 0,
+        f: Number(editDraft.f) || 0
+      };
+      if (editingDate === date) {
+        await onUpdateMeal(editingMeal.id, payload, editingDate);
+        if (bubbleDay && bubbleDay.date === editingDate) {
+          const fresh = await kryoApi.getDailyLogs(editingDate);
+          setBubbleDay(fresh);
+        }
+      } else {
+        const fresh = await kryoApi.updateMeal(editingMeal.id, payload, editingDate);
+        setBubbleDay(fresh);
+      }
       setEditingMeal(null);
     } finally {
       setSavingEdit(false);
+    }
+  };
+
+  const handleBubbleDelete = async (mealId: string) => {
+    if (!bubbleDay) return;
+    if (bubbleDay.date === date) {
+      onDeleteMeal(mealId);
+      setBubbleDay(prev =>
+        prev
+          ? { ...prev, meals: prev.meals.filter(m => m.id !== mealId) }
+          : null
+      );
+      return;
+    }
+    try {
+      const fresh = await kryoApi.deleteMeal(mealId, bubbleDay.date);
+      setBubbleDay(fresh);
+    } catch {
+      // Ignore delete error
     }
   };
 
@@ -292,7 +339,7 @@ export function HomeScreen({
           <h3 className="text-sm font-extrabold text-obsidian">Meals</h3>
           <button
             onClick={() => onNavigate('add-meal')}
-            className="flex items-center gap-1 px-3 py-1.5 rounded-full bg-cobalt text-white text-[11px] font-bold shadow-xs hover:bg-cobalt-deep active:scale-95 transition"
+            className="flex items-center gap-1 px-3 py-1.5 rounded-full bg-cobalt/10 border border-cobalt/25 text-cobalt backdrop-blur-md text-[11px] font-bold active:scale-95 transition"
           >
             <Plus className="w-3.5 h-3.5 stroke-[2.6]" />
             <span>Add</span>
@@ -413,11 +460,11 @@ export function HomeScreen({
         )}
       </div>
 
-      {/* Selected Day Nutrition & Meals Bubble Modal */}
-      {dayBubbleOpen && (
+      {/* Selected Day Nutrition & Meals Bubble Modal (does NOT change Home date) */}
+      {bubbleDay && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-obsidian/30 backdrop-blur-md"
-          onClick={() => setDayBubbleOpen(false)}
+          onClick={() => setBubbleDay(null)}
         >
           <div
             onClick={e => e.stopPropagation()}
@@ -425,13 +472,15 @@ export function HomeScreen({
           >
             <div className="px-4 py-3.5 border-b border-slate-100 flex items-center justify-between">
               <div>
-                <h3 className="text-base font-extrabold text-obsidian">{titleLabel}</h3>
+                <h3 className="text-base font-extrabold text-obsidian">
+                  {formatDateLabel(bubbleDay.date)}
+                </h3>
                 <p className="text-[11px] font-semibold text-slate-400 tabular-nums">
-                  {totals.kcal} / {targets.kcal} kcal logged
+                  {bubbleDay.totals.kcal} / {bubbleDay.targets.kcal} kcal logged
                 </p>
               </div>
               <button
-                onClick={() => setDayBubbleOpen(false)}
+                onClick={() => setBubbleDay(null)}
                 className="w-8 h-8 rounded-full bg-frost text-slate-500 flex items-center justify-center active:scale-95 transition"
               >
                 <X className="w-4 h-4" />
@@ -443,30 +492,32 @@ export function HomeScreen({
                 <div className="p-2.5 rounded-2xl bg-emerald-50">
                   <div className="text-[10px] font-semibold text-emerald-600/80">Protein</div>
                   <div className="text-sm font-extrabold text-emerald-700">
-                    {Math.round(totals.protein)}g
+                    {Math.round(bubbleDay.totals.protein)}g
                   </div>
                 </div>
                 <div className="p-2.5 rounded-2xl bg-yellow-50">
                   <div className="text-[10px] font-semibold text-yellow-600/80">Carbs</div>
                   <div className="text-sm font-extrabold text-yellow-700">
-                    {Math.round(totals.carbs)}g
+                    {Math.round(bubbleDay.totals.carbs)}g
                   </div>
                 </div>
                 <div className="p-2.5 rounded-2xl bg-orange-50">
                   <div className="text-[10px] font-semibold text-orange-600/80">Fat</div>
                   <div className="text-sm font-extrabold text-orange-700">
-                    {Math.round(totals.fat)}g
+                    {Math.round(bubbleDay.totals.fat)}g
                   </div>
                 </div>
               </div>
 
-              {meals.length === 0 ? (
+              {loadingBubble ? (
+                <div className="py-6 text-center text-xs text-slate-400">Loading meals...</div>
+              ) : bubbleDay.meals.length === 0 ? (
                 <div className="py-6 text-center text-xs text-slate-400">
-                  No meals logged on {titleLabel}.
+                  No meals logged on {formatDateLabel(bubbleDay.date)}.
                 </div>
               ) : (
                 <div className="space-y-2">
-                  {meals.map(meal => (
+                  {bubbleDay.meals.map(meal => (
                     <div
                       key={meal.id}
                       className="p-2.5 rounded-2xl bg-frost flex items-center justify-between gap-2"
@@ -479,13 +530,13 @@ export function HomeScreen({
                       </div>
                       <div className="flex items-center gap-1 shrink-0">
                         <button
-                          onClick={() => startEditMeal(meal)}
+                          onClick={() => startEditMeal(meal, bubbleDay.date)}
                           className="w-7 h-7 rounded-lg bg-white text-slate-600 flex items-center justify-center shadow-xs"
                         >
                           <Pencil className="w-3.5 h-3.5" />
                         </button>
                         <button
-                          onClick={() => onDeleteMeal(meal.id)}
+                          onClick={() => handleBubbleDelete(meal.id)}
                           className="w-7 h-7 rounded-lg bg-rose-50 text-rose-500 flex items-center justify-center"
                         >
                           <Trash2 className="w-3.5 h-3.5" />

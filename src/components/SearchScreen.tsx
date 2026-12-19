@@ -222,7 +222,7 @@ export function SearchScreen({ onLogFood, onToast }: SearchScreenProps) {
           </h2>
           <button
             onClick={() => setShowNewPage(true)}
-            className="px-3.5 py-1.5 rounded-full bg-cobalt text-white text-xs font-bold flex items-center gap-1 active:scale-95 transition shadow-xs"
+            className="px-3.5 py-1.5 rounded-full bg-cobalt/10 border border-cobalt/25 text-cobalt backdrop-blur-md text-xs font-bold flex items-center gap-1 active:scale-95 transition"
           >
             <Plus className="w-3.5 h-3.5 stroke-[2.5]" />
             <span>New</span>

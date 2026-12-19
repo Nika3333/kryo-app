@@ -526,7 +526,7 @@ export default function App() {
 
           {/* Synced Toast Notification */}
           <div
-            className={`pointer-events-none transition-all duration-200 absolute bottom-[calc(5.2rem+env(safe-area-inset-bottom))] left-5 right-5 z-50 bg-obsidian/92 backdrop-blur-xl text-white px-4 py-3 rounded-2xl shadow-xl flex items-center justify-between text-xs font-semibold ${
+            className={`pointer-events-none transition-all duration-200 absolute bottom-[calc(5.2rem+env(safe-area-inset-bottom))] left-5 right-5 z-50 bg-[#141824]/95 backdrop-blur-xl border border-white/15 text-white px-4 py-3 rounded-2xl shadow-2xl flex items-center justify-between text-xs font-semibold ${
               toastMsg ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-2'
             }`}
           >
