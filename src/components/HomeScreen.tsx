@@ -183,7 +183,7 @@ export function HomeScreen({
       {/* Clean Minimal Top Header */}
       <div className="flex items-center justify-between pt-0.5">
         <div className="flex items-center gap-2.5">
-          <div className="w-9 h-9 rounded-2xl bg-gradient-to-br from-cobalt to-cobalt-ice flex items-center justify-center text-white shadow-sm">
+          <div className="w-9 h-9 rounded-2xl bg-gradient-to-br from-emerald-500 to-teal-400 flex items-center justify-center text-white shadow-sm">
             <i className="ph-duotone ph-plant text-xl" />
           </div>
           <div className="flex items-baseline gap-2">

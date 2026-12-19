@@ -335,7 +335,7 @@ export default function App() {
   if (!authReady) {
     return (
       <div className="min-h-[100dvh] flex items-center justify-center bg-frost">
-        <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-cobalt to-cobalt-ice text-white flex items-center justify-center ios-soft-pulse">
+        <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-emerald-500 to-teal-400 text-white flex items-center justify-center ios-soft-pulse">
           <i className="ph-duotone ph-plant text-2xl" />
         </div>
       </div>
