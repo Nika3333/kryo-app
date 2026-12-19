@@ -401,19 +401,19 @@ test('Per-user AI Helper settings persist and learn preferences from chats', asy
     '/v1/ai/settings'
   );
   assert.equal(initial.status, 200);
-  assert.equal(initial.data.name, 'AI Helper');
+  assert.equal(initial.data.name, 'AI Coach');
   assert.equal(initial.data.learnFromChats, true);
 
   const saved = await apiJson<{ name: string; style: string; memory: string }>(
     '/v1/ai/settings',
     {
       method: 'PUT',
-      body: JSON.stringify({ name: 'Nova', style: 'Direct', learnFromChats: true, memory: '' })
+      body: JSON.stringify({ name: 'Nova', style: 'Angry', learnFromChats: true, memory: '' })
     }
   );
   assert.equal(saved.status, 200);
   assert.equal(saved.data.name, 'Nova');
-  assert.equal(saved.data.style, 'Direct');
+  assert.equal(saved.data.style, 'Angry');
 
   const chat = await apiJson<{ reply: string; memory: string }>('/v1/ai/coach-chat', {
     method: 'POST',

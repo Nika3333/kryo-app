@@ -1391,8 +1391,8 @@ export function createV1Router(db: DbAdapter): Router {
         [userId]
       );
       res.json({
-        name: row?.ai_name?.trim() || 'AI Helper',
-        style: row?.ai_style?.trim() || 'Friendly',
+        name: row?.ai_name?.trim() || 'AI Coach',
+        style: row?.ai_style?.trim() || 'Chill',
         memory: row?.ai_memory || '',
         learnFromChats: row?.ai_learn_from_chats === undefined || row?.ai_learn_from_chats === null ? true : Boolean(row.ai_learn_from_chats)
       });
@@ -1404,10 +1404,10 @@ export function createV1Router(db: DbAdapter): Router {
   router.put('/ai/settings', async (req, res, next) => {
     try {
       const userId = String(res.locals.userId);
-      const allowedStyles = ['Friendly', 'Direct', 'Coach'];
-      const name = sanitizeText(req.body?.name, 40) || 'AI Helper';
+      const allowedStyles = ['Chill', 'Angry', 'Hype'];
+      const name = sanitizeText(req.body?.name, 40) || 'AI Coach';
       const rawStyle = sanitizeText(req.body?.style, 20);
-      const style = allowedStyles.includes(rawStyle) ? rawStyle : 'Friendly';
+      const style = allowedStyles.includes(rawStyle) ? rawStyle : 'Chill';
       const memory = sanitizeText(req.body?.memory ?? '', 600);
       const learnFromChats =
         typeof req.body?.learnFromChats === 'boolean' ? req.body.learnFromChats : true;
@@ -1484,11 +1484,11 @@ export function createV1Router(db: DbAdapter): Router {
       );
 
       let replyText = await generateCoachReply(message, summary.remaining, db);
-      const style = prefs?.ai_style || 'Friendly';
-      if (style === 'Direct') {
-        replyText = replyText.split(/(?<=[.!?])\s+/).slice(0, 2).join(' ');
-      } else if (style === 'Coach') {
-        replyText = `${replyText} Stay consistent today.`;
+      const style = prefs?.ai_style || 'Chill';
+      if (style === 'Angry') {
+        replyText = `No excuses. ${replyText}`;
+      } else if (style === 'Hype') {
+        replyText = `Let's go! ${replyText}`;
       }
       if (learnedNote) {
         replyText = `Got it — I'll remember: "${learnedNote}". ${replyText}`;

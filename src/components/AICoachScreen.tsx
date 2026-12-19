@@ -15,7 +15,7 @@ const QUICK_TOPICS = [
   'How to hit fiber goal?'
 ];
 
-const AI_STYLES = ['Friendly', 'Direct', 'Coach'] as const;
+const AI_STYLES = ['Chill', 'Angry', 'Hype'] as const;
 
 export function AICoachScreen({ date, onNavigate }: AICoachScreenProps) {
   const [messages, setMessages] = useState<CoachMessage[]>([]);
@@ -24,8 +24,8 @@ export function AICoachScreen({ date, onNavigate }: AICoachScreenProps) {
   const [error, setError] = useState<string | null>(null);
   const [showSettings, setShowSettings] = useState(false);
 
-  const [aiName, setAiName] = useState('AI Helper');
-  const [aiStyle, setAiStyle] = useState<string>('Friendly');
+  const [aiName, setAiName] = useState('AI Coach');
+  const [aiStyle, setAiStyle] = useState<string>('Chill');
   const [aiMemory, setAiMemory] = useState('');
   const [learnFromChats, setLearnFromChats] = useState(true);
   const [savingSettings, setSavingSettings] = useState(false);
@@ -42,8 +42,8 @@ export function AICoachScreen({ date, onNavigate }: AICoachScreenProps) {
     kryoApi
       .getAiSettings()
       .then(s => {
-        setAiName(s.name || 'AI Helper');
-        setAiStyle(s.style || 'Friendly');
+        setAiName(s.name || 'AI Coach');
+        setAiStyle(AI_STYLES.includes(s.style as (typeof AI_STYLES)[number]) ? s.style : 'Chill');
         setAiMemory(s.memory || '');
         setLearnFromChats(s.learnFromChats);
       })
@@ -79,7 +79,7 @@ export function AICoachScreen({ date, onNavigate }: AICoachScreenProps) {
     setSettingsSaved(false);
     try {
       const updated = await kryoApi.updateAiSettings({
-        name: aiName.trim() || 'AI Helper',
+        name: aiName.trim() || 'AI Coach',
         style: aiStyle,
         memory: aiMemory,
         learnFromChats
@@ -137,7 +137,7 @@ export function AICoachScreen({ date, onNavigate }: AICoachScreenProps) {
               </div>
             )}
             <div className="flex items-center gap-1.5 min-w-0">
-              <h2 className="text-[16px] font-extrabold text-obsidian leading-tight truncate">
+              <h2 className="text-[19px] font-extrabold text-obsidian leading-tight truncate">
                 {showSettings ? 'Customize' : aiName}
               </h2>
               {!showSettings && <span className="w-2 h-2 rounded-full bg-emerald-400 shrink-0" />}
@@ -177,14 +177,14 @@ export function AICoachScreen({ date, onNavigate }: AICoachScreenProps) {
                 maxLength={40}
                 value={aiName}
                 onChange={e => setAiName(e.target.value)}
-                placeholder="AI Helper"
+                placeholder="AI Coach"
                 className="w-full px-4 py-2.5 rounded-2xl bg-white/90 text-sm font-bold text-obsidian focus:outline-none focus:ring-2 focus:ring-cobalt/30"
               />
             </label>
 
             <div className="space-y-1.5">
               <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 px-1 block">
-                Style
+                Mood
               </span>
               <div className="grid grid-cols-3 gap-1 p-1 rounded-full bg-white/75">
                 {AI_STYLES.map(style => (
@@ -287,10 +287,13 @@ export function AICoachScreen({ date, onNavigate }: AICoachScreenProps) {
               )}
 
               {messages.length === 0 && !error && (
-                <div className="h-full flex items-center justify-center">
+                <div className="h-full flex flex-col items-center justify-center text-center gap-2.5 px-6">
                   <div className="w-12 h-12 rounded-3xl bg-cobalt-soft/60 text-cobalt/80 flex items-center justify-center">
                     <Sparkles className="w-6 h-6" />
                   </div>
+                  <p className="text-[15px] font-bold text-obsidian/80">
+                    How can I help today?
+                  </p>
                 </div>
               )}
 
