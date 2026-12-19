@@ -1,5 +1,5 @@
-import { ChevronLeft, ChevronRight, Lock, LogOut, ShieldCheck, Sparkles, Trash2 } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { Camera, ChevronLeft, ChevronRight, Eye, EyeOff, Lock, LogOut, Sparkles, Trash2 } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
 import { kryoApi } from '../api/client';
 import type { UserProfile } from '../types';
 import { APP_VERSION } from '../version';
@@ -15,13 +15,6 @@ interface ProfileScreenProps {
   onDeleteAccount: () => Promise<void>;
   onToast: (msg: string) => void;
 }
-
-const ACTIVITY_OPTIONS = [
-  'Sedentary (desk job)',
-  'Lightly Active (1-3x/wk)',
-  'Moderately Active (4-5x/wk)',
-  'Very Active (6-7x/wk)'
-] as const;
 
 function calcAgeFromBirthDate(birthDate?: string | null, fallback = 26): number {
   if (!birthDate) return fallback;
@@ -41,9 +34,33 @@ function getActivityMultiplier(level: string): number {
   return 1.55;
 }
 
+function resizeImageToDataUrl(file: File, maxSize = 256): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const img = new Image();
+      img.onload = () => {
+        const canvas = document.createElement('canvas');
+        const scale = Math.min(maxSize / img.width, maxSize / img.height, 1);
+        const w = Math.max(1, Math.round(img.width * scale));
+        const h = Math.max(1, Math.round(img.height * scale));
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) return reject(new Error('Canvas unavailable'));
+        ctx.drawImage(img, 0, 0, w, h);
+        resolve(canvas.toDataURL('image/jpeg', 0.82));
+      };
+      img.onerror = () => reject(new Error('Could not read image'));
+      img.src = String(reader.result);
+    };
+    reader.onerror = () => reject(new Error('Could not read file'));
+    reader.readAsDataURL(file);
+  });
+}
+
 export function ProfileScreen({
   profile,
-  linkedProviders,
   hasPassword,
   onProfileUpdated,
   onPasswordSet,
@@ -52,24 +69,81 @@ export function ProfileScreen({
   onToast
 }: ProfileScreenProps) {
   const [draft, setDraft] = useState<UserProfile>(profile);
+  const [numForm, setNumForm] = useState({
+    heightCm: String(profile.heightCm),
+    weightKg: String(profile.weightKg),
+    targetWeightKg: String(profile.targetWeightKg),
+    targetKcal: String(profile.targetKcal),
+    targetProtein: String(profile.targetProtein),
+    targetCarbs: String(profile.targetCarbs),
+    targetFat: String(profile.targetFat)
+  });
+
   const [editOpen, setEditOpen] = useState(false);
   const [saving, setSaving] = useState(false);
+
   const [showPwForm, setShowPwForm] = useState(false);
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
+  const [showCurrentPw, setShowCurrentPw] = useState(false);
+  const [showNewPw, setShowNewPw] = useState(false);
   const [pwSaving, setPwSaving] = useState(false);
   const [pwError, setPwError] = useState<string | null>(null);
+
   const [confirmModal, setConfirmModal] = useState<'logout' | 'delete' | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     setDraft(profile);
+    setNumForm({
+      heightCm: String(profile.heightCm),
+      weightKg: String(profile.weightKg),
+      targetWeightKg: String(profile.targetWeightKg),
+      targetKcal: String(profile.targetKcal),
+      targetProtein: String(profile.targetProtein),
+      targetCarbs: String(profile.targetCarbs),
+      targetFat: String(profile.targetFat)
+    });
   }, [profile]);
 
-  async function saveProfile(nextDraft: UserProfile = draft) {
+  function openEdit() {
+    setDraft(profile);
+    setNumForm({
+      heightCm: String(profile.heightCm),
+      weightKg: String(profile.weightKg),
+      targetWeightKg: String(profile.targetWeightKg),
+      targetKcal: String(profile.targetKcal),
+      targetProtein: String(profile.targetProtein),
+      targetCarbs: String(profile.targetCarbs),
+      targetFat: String(profile.targetFat)
+    });
+    setShowPwForm(false);
+    setPwError(null);
+    setEditOpen(true);
+  }
+
+  function parseField(val: string, fallback: number): number {
+    const cleaned = val.trim().replace(',', '.');
+    if (!cleaned) return fallback;
+    const n = Number(cleaned);
+    return Number.isFinite(n) ? n : fallback;
+  }
+
+  async function saveProfile() {
     setSaving(true);
     try {
-      const updated = await kryoApi.updateUserProfile(nextDraft);
+      const payload: Partial<UserProfile> = {
+        ...draft,
+        heightCm: parseField(numForm.heightCm, profile.heightCm),
+        weightKg: parseField(numForm.weightKg, profile.weightKg),
+        targetWeightKg: parseField(numForm.targetWeightKg, profile.targetWeightKg),
+        targetKcal: Math.round(parseField(numForm.targetKcal, profile.targetKcal)),
+        targetProtein: Math.round(parseField(numForm.targetProtein, profile.targetProtein)),
+        targetCarbs: Math.round(parseField(numForm.targetCarbs, profile.targetCarbs)),
+        targetFat: Math.round(parseField(numForm.targetFat, profile.targetFat))
+      };
+      const updated = await kryoApi.updateUserProfile(payload);
       onProfileUpdated(updated);
       setEditOpen(false);
       onToast('Profile saved');
@@ -77,6 +151,33 @@ export function ProfileScreen({
       onToast(err instanceof Error ? err.message : 'Could not save profile');
     } finally {
       setSaving(false);
+    }
+  }
+
+  async function handleAvatarChange(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const dataUrl = await resizeImageToDataUrl(file, 256);
+      setDraft(prev => ({ ...prev, avatarUrl: dataUrl }));
+      const updated = await kryoApi.updateUserProfile({ avatarUrl: dataUrl });
+      onProfileUpdated(updated);
+      onToast('Profile photo updated');
+    } catch (err) {
+      onToast(err instanceof Error ? err.message : 'Could not upload photo');
+    } finally {
+      e.target.value = '';
+    }
+  }
+
+  async function handleRemoveAvatar() {
+    try {
+      setDraft(prev => ({ ...prev, avatarUrl: null }));
+      const updated = await kryoApi.updateUserProfile({ avatarUrl: null });
+      onProfileUpdated(updated);
+      onToast('Profile photo removed');
+    } catch {
+      onToast('Could not remove photo');
     }
   }
 
@@ -100,11 +201,11 @@ export function ProfileScreen({
 
   function autoCalculateTargets() {
     const age = calcAgeFromBirthDate(draft.birthDate, draft.age || 26);
-    const weight = Math.max(30, draft.weightKg || 70);
-    const height = Math.max(120, draft.heightCm || 175);
+    const weight = Math.max(30, parseField(numForm.weightKg, profile.weightKg || 70));
+    const height = Math.max(120, parseField(numForm.heightCm, profile.heightCm || 175));
     const bmr = 10 * weight + 6.25 * height - 5 * age + 5;
     const tdee = Math.round(bmr * getActivityMultiplier(draft.activityLevel));
-    const goalWeight = draft.targetWeightKg || weight;
+    const goalWeight = parseField(numForm.targetWeightKg, weight);
     const delta = goalWeight < weight - 0.5 ? -400 : goalWeight > weight + 0.5 ? 250 : 0;
     const targetKcal = Math.max(1200, Math.round((tdee + delta) / 10) * 10);
     const targetProtein = Math.round(weight * 2.0);
@@ -113,16 +214,24 @@ export function ProfileScreen({
       50,
       Math.round((targetKcal - targetProtein * 4 - targetFat * 9) / 4)
     );
-    setDraft({
-      ...draft,
-      age,
-      tdeeKcal: tdee,
-      targetKcal,
-      targetProtein,
-      targetCarbs,
-      targetFat
-    });
-    onToast(`Calculated ${targetKcal.toLocaleString()} kcal target`);
+    setDraft({ ...draft, age, tdeeKcal: tdee });
+    setNumForm(prev => ({
+      ...prev,
+      targetKcal: String(targetKcal),
+      targetProtein: String(targetProtein),
+      targetCarbs: String(targetCarbs),
+      targetFat: String(targetFat)
+    }));
+    onToast(`Calculated ${targetKcal.toLocaleString()} kcal`);
+  }
+
+  function discardPasswordForm() {
+    setShowPwForm(false);
+    setCurrentPassword('');
+    setNewPassword('');
+    setShowCurrentPw(false);
+    setShowNewPw(false);
+    setPwError(null);
   }
 
   async function handleChangePassword(e: React.FormEvent) {
@@ -134,9 +243,7 @@ export function ProfileScreen({
         currentPassword: hasPassword ? currentPassword : undefined,
         newPassword
       });
-      setCurrentPassword('');
-      setNewPassword('');
-      setShowPwForm(false);
+      discardPasswordForm();
       onPasswordSet();
       onToast('Password updated');
     } catch (err) {
@@ -181,15 +288,22 @@ export function ProfileScreen({
   const cPct = Math.round(((draft.targetCarbs * 4) / totalMacroCals) * 100);
   const fPct = Math.max(0, 100 - pPct - cPct);
 
-  const shortActivity = draft.activityLevel.split(' (')[0];
-  const authMethodLabel = [
-    hasPassword ? 'Email' : null,
-    ...linkedProviders.map(p => p.charAt(0).toUpperCase() + p.slice(1))
-  ]
-    .filter(Boolean)
-    .join(' · ');
+  const Avatar = ({ size = 'w-14 h-14 text-lg' }: { size?: string }) =>
+    draft.avatarUrl ? (
+      <img
+        src={draft.avatarUrl}
+        alt={draft.name}
+        className={`${size} rounded-full object-cover shrink-0 shadow-sm border border-white`}
+      />
+    ) : (
+      <div
+        className={`${size} rounded-full bg-gradient-to-br from-cobalt to-cyan-400 text-white flex items-center justify-center font-extrabold shrink-0 shadow-sm`}
+      >
+        {initials || 'KR'}
+      </div>
+    );
 
-  // Full-screen Edit Profile view (zero modal centering/scroll issues)
+  // Full-screen animated Edit Profile view
   if (editOpen) {
     return (
       <div className="edit-page-enter p-4 pb-6 space-y-4 bg-frost min-h-full">
@@ -199,7 +313,7 @@ export function ProfileScreen({
               setDraft(profile);
               setEditOpen(false);
             }}
-            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-white shadow-xs text-xs font-bold text-obsidian active:scale-95 transition"
+            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-white border border-slate-900/8 shadow-xs text-xs font-bold text-obsidian active:scale-95 transition"
           >
             <ChevronLeft className="w-4 h-4" />
             <span>Back</span>
@@ -207,14 +321,48 @@ export function ProfileScreen({
           <h2 className="text-[17px] font-extrabold text-obsidian">Edit Profile</h2>
           <button
             disabled={saving}
-            onClick={() => saveProfile()}
+            onClick={saveProfile}
             className="px-4 py-1.5 rounded-full bg-cobalt text-white shadow-xs text-xs font-bold active:scale-95 transition disabled:opacity-60"
           >
             {saving ? 'Saving...' : 'Save'}
           </button>
         </div>
 
-        {/* Basic Info */}
+        {/* Profile Photo */}
+        <div className="segment-card p-4 flex items-center gap-3.5">
+          <Avatar size="w-16 h-16 text-xl" />
+          <div className="flex-1 space-y-1.5">
+            <div className="text-xs font-extrabold text-obsidian">Profile Photo</div>
+            <div className="flex items-center gap-2">
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept="image/png,image/jpeg,image/webp"
+                onChange={handleAvatarChange}
+                className="hidden"
+              />
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                className="liquid-glass-btn px-3 py-1 rounded-full text-[11px] font-bold inline-flex items-center gap-1 active:scale-95 transition"
+              >
+                <Camera className="w-3 h-3" />
+                <span>{draft.avatarUrl ? 'Change' : 'Upload'}</span>
+              </button>
+              {draft.avatarUrl && (
+                <button
+                  type="button"
+                  onClick={handleRemoveAvatar}
+                  className="px-3 py-1 rounded-full bg-rose-50 text-rose-600 text-[11px] font-bold active:scale-95 transition"
+                >
+                  Remove
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+
+        {/* Personal Info */}
         <div className="space-y-1.5">
           <div className="px-2 text-[11px] font-bold uppercase tracking-wider text-slate-400">
             Personal Info
@@ -229,36 +377,20 @@ export function ProfileScreen({
                 className="w-full px-3.5 py-2.5 rounded-2xl bg-frost font-semibold text-obsidian focus:outline-none focus:ring-2 focus:ring-cobalt/30"
               />
             </label>
-            <div className="grid grid-cols-2 gap-2.5">
-              <label className="block space-y-1">
-                <span className="text-[11px] font-bold text-slate-400 px-1">Birth Date</span>
-                <input
-                  type="date"
-                  value={draft.birthDate || '1998-06-15'}
-                  max={new Date().toISOString().slice(0, 10)}
-                  onChange={e => setDraft({ ...draft, birthDate: e.target.value })}
-                  className="w-full px-3 py-2.5 rounded-2xl bg-frost font-semibold text-obsidian focus:outline-none focus:ring-2 focus:ring-cobalt/30"
-                />
-              </label>
-              <label className="block space-y-1">
-                <span className="text-[11px] font-bold text-slate-400 px-1">Activity</span>
-                <select
-                  value={draft.activityLevel}
-                  onChange={e => setDraft({ ...draft, activityLevel: e.target.value })}
-                  className="w-full px-3 py-2.5 rounded-2xl bg-frost font-semibold text-obsidian focus:outline-none focus:ring-2 focus:ring-cobalt/30"
-                >
-                  {ACTIVITY_OPTIONS.map(opt => (
-                    <option key={opt} value={opt}>
-                      {opt}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            </div>
+            <label className="block space-y-1">
+              <span className="text-[11px] font-bold text-slate-400 px-1">Birth Date</span>
+              <input
+                type="date"
+                value={draft.birthDate || '1998-06-15'}
+                max={new Date().toISOString().slice(0, 10)}
+                onChange={e => setDraft({ ...draft, birthDate: e.target.value })}
+                className="w-full px-3.5 py-2.5 rounded-2xl bg-frost font-semibold text-obsidian focus:outline-none focus:ring-2 focus:ring-cobalt/30"
+              />
+            </label>
           </div>
         </div>
 
-        {/* Body Metrics */}
+        {/* Body Metrics (string state prevents 019 / 02000 bug) */}
         <div className="space-y-1.5">
           <div className="px-2 text-[11px] font-bold uppercase tracking-wider text-slate-400">
             Body Metrics
@@ -267,29 +399,30 @@ export function ProfileScreen({
             <label className="block space-y-1">
               <span className="text-[11px] font-bold text-slate-400 px-1">Height (cm)</span>
               <input
-                type="number"
-                value={draft.heightCm}
-                onChange={e => setDraft({ ...draft, heightCm: Number(e.target.value) })}
+                type="text"
+                inputMode="decimal"
+                value={numForm.heightCm}
+                onChange={e => setNumForm({ ...numForm, heightCm: e.target.value })}
                 className="w-full px-3 py-2.5 rounded-2xl bg-frost font-extrabold text-obsidian focus:outline-none focus:ring-2 focus:ring-cobalt/30"
               />
             </label>
             <label className="block space-y-1">
               <span className="text-[11px] font-bold text-slate-400 px-1">Weight (kg)</span>
               <input
-                type="number"
-                step="0.1"
-                value={draft.weightKg}
-                onChange={e => setDraft({ ...draft, weightKg: Number(e.target.value) })}
+                type="text"
+                inputMode="decimal"
+                value={numForm.weightKg}
+                onChange={e => setNumForm({ ...numForm, weightKg: e.target.value })}
                 className="w-full px-3 py-2.5 rounded-2xl bg-frost font-extrabold text-obsidian focus:outline-none focus:ring-2 focus:ring-cobalt/30"
               />
             </label>
             <label className="block space-y-1">
               <span className="text-[11px] font-bold text-cobalt/80 px-1">Goal (kg)</span>
               <input
-                type="number"
-                step="0.1"
-                value={draft.targetWeightKg}
-                onChange={e => setDraft({ ...draft, targetWeightKg: Number(e.target.value) })}
+                type="text"
+                inputMode="decimal"
+                value={numForm.targetWeightKg}
+                onChange={e => setNumForm({ ...numForm, targetWeightKg: e.target.value })}
                 className="w-full px-3 py-2.5 rounded-2xl bg-cobalt-soft font-extrabold text-cobalt focus:outline-none focus:ring-2 focus:ring-cobalt/30"
               />
             </label>
@@ -315,45 +448,139 @@ export function ProfileScreen({
             <label className="block space-y-1">
               <span className="text-[10px] font-bold text-orange-600 px-1">Calories (kcal)</span>
               <input
-                type="number"
-                value={draft.targetKcal}
-                onChange={e => setDraft({ ...draft, targetKcal: Number(e.target.value) })}
+                type="text"
+                inputMode="numeric"
+                value={numForm.targetKcal}
+                onChange={e => setNumForm({ ...numForm, targetKcal: e.target.value })}
                 className="w-full px-3 py-2.5 rounded-2xl bg-orange-50 font-extrabold text-orange-700 focus:outline-none focus:ring-2 focus:ring-orange-300"
               />
             </label>
             <label className="block space-y-1">
               <span className="text-[10px] font-bold text-emerald-600 px-1">Protein (g)</span>
               <input
-                type="number"
-                value={draft.targetProtein}
-                onChange={e => setDraft({ ...draft, targetProtein: Number(e.target.value) })}
+                type="text"
+                inputMode="numeric"
+                value={numForm.targetProtein}
+                onChange={e => setNumForm({ ...numForm, targetProtein: e.target.value })}
                 className="w-full px-3 py-2.5 rounded-2xl bg-emerald-50 font-extrabold text-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-300"
               />
             </label>
             <label className="block space-y-1">
               <span className="text-[10px] font-bold text-yellow-600 px-1">Carbs (g)</span>
               <input
-                type="number"
-                value={draft.targetCarbs}
-                onChange={e => setDraft({ ...draft, targetCarbs: Number(e.target.value) })}
+                type="text"
+                inputMode="numeric"
+                value={numForm.targetCarbs}
+                onChange={e => setNumForm({ ...numForm, targetCarbs: e.target.value })}
                 className="w-full px-3 py-2.5 rounded-2xl bg-yellow-50 font-extrabold text-yellow-700 focus:outline-none focus:ring-2 focus:ring-yellow-300"
               />
             </label>
             <label className="block space-y-1">
               <span className="text-[10px] font-bold text-orange-600 px-1">Fat (g)</span>
               <input
-                type="number"
-                value={draft.targetFat}
-                onChange={e => setDraft({ ...draft, targetFat: Number(e.target.value) })}
+                type="text"
+                inputMode="numeric"
+                value={numForm.targetFat}
+                onChange={e => setNumForm({ ...numForm, targetFat: e.target.value })}
                 className="w-full px-3 py-2.5 rounded-2xl bg-orange-50 font-extrabold text-orange-700 focus:outline-none focus:ring-2 focus:ring-orange-300"
               />
             </label>
           </div>
         </div>
 
+        {/* Password Section inside Personal Details */}
+        <div className="space-y-1.5">
+          <div className="px-2 text-[11px] font-bold uppercase tracking-wider text-slate-400">
+            Password
+          </div>
+          <div className="segment-card overflow-hidden">
+            {!showPwForm ? (
+              <button
+                type="button"
+                onClick={() => setShowPwForm(true)}
+                className="w-full px-4 py-3.5 flex items-center gap-3 active:bg-frost transition text-left"
+              >
+                <div className="w-8 h-8 rounded-xl bg-slate-100 text-slate-600 flex items-center justify-center shrink-0">
+                  <Lock className="w-4 h-4" />
+                </div>
+                <span className="flex-1 text-xs font-extrabold text-obsidian">
+                  {hasPassword ? 'Change Password' : 'Set Password'}
+                </span>
+                <ChevronRight className="w-4 h-4 text-slate-300 shrink-0" />
+              </button>
+            ) : (
+              <form onSubmit={handleChangePassword} className="p-4 space-y-2.5">
+                {hasPassword && (
+                  <div className="relative">
+                    <input
+                      type={showCurrentPw ? 'text' : 'password'}
+                      required
+                      value={currentPassword}
+                      onChange={e => setCurrentPassword(e.target.value)}
+                      placeholder="Current password"
+                      className="w-full pl-3.5 pr-10 py-2.5 rounded-2xl bg-frost text-xs font-medium text-obsidian focus:outline-none focus:ring-2 focus:ring-cobalt/30"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowCurrentPw(v => !v)}
+                      aria-label="Toggle current password visibility"
+                      className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 active:opacity-70 transition-opacity"
+                    >
+                      {showCurrentPw ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                    </button>
+                  </div>
+                )}
+
+                <div className="relative">
+                  <input
+                    type={showNewPw ? 'text' : 'password'}
+                    required
+                    minLength={8}
+                    value={newPassword}
+                    onChange={e => setNewPassword(e.target.value)}
+                    placeholder="New password (8+ chars, letter & number)"
+                    className="w-full pl-3.5 pr-10 py-2.5 rounded-2xl bg-frost text-xs font-medium text-obsidian focus:outline-none focus:ring-2 focus:ring-cobalt/30"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowNewPw(v => !v)}
+                    aria-label="Toggle new password visibility"
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 active:opacity-70 transition-opacity"
+                  >
+                    {showNewPw ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
+                </div>
+
+                {pwError && (
+                  <div className="px-3 py-2 rounded-xl bg-rose-50 text-rose-600 text-[11px] font-semibold">
+                    {pwError}
+                  </div>
+                )}
+
+                <div className="grid grid-cols-2 gap-2 pt-0.5">
+                  <button
+                    type="button"
+                    onClick={discardPasswordForm}
+                    className="py-2.5 rounded-full bg-frost text-obsidian text-xs font-bold active:scale-95 transition"
+                  >
+                    Discard
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={pwSaving}
+                    className="py-2.5 rounded-full bg-cobalt text-white text-xs font-bold active:scale-95 transition disabled:opacity-60"
+                  >
+                    {pwSaving ? 'Updating...' : 'Save'}
+                  </button>
+                </div>
+              </form>
+            )}
+          </div>
+        </div>
+
         <button
           disabled={saving}
-          onClick={() => saveProfile()}
+          onClick={saveProfile}
           className="w-full py-3.5 rounded-full bg-cobalt text-white text-sm font-bold active:scale-95 transition disabled:opacity-60 shadow-sm"
         >
           {saving ? 'Saving...' : 'Save Changes'}
@@ -363,64 +590,57 @@ export function ProfileScreen({
   }
 
   return (
-    <div className="p-4 pb-6 space-y-4 bg-frost min-h-full relative">
+    <div className="p-4 pb-6 space-y-3.5 bg-frost min-h-full relative">
       {/* Top Header */}
       <div className="flex items-center justify-between pt-0.5">
         <h2 className="text-[24px] font-extrabold tracking-tight text-obsidian leading-none">
           Profile
         </h2>
         <button
-          onClick={() => setEditOpen(true)}
+          onClick={openEdit}
           className="liquid-glass-btn px-3.5 py-1.5 rounded-full text-xs font-bold active:scale-95 transition"
         >
           Edit
         </button>
       </div>
 
-      {/* Kalorio-style Light Profile Summary Card */}
-      <div className="ios-fade-up segment-card p-5 space-y-4">
-        <div className="flex items-center gap-3.5">
-          <div className="w-16 h-16 rounded-full bg-gradient-to-br from-cobalt to-cyan-400 text-white flex items-center justify-center font-extrabold text-xl shrink-0 shadow-sm">
-            {initials || 'KR'}
-          </div>
+      {/* Compact Profile Summary Card */}
+      <div className="ios-fade-up segment-card p-4 space-y-3">
+        <div className="flex items-center gap-3">
+          <Avatar size="w-12 h-12 text-base" />
           <div className="min-w-0 flex-1">
-            <h3 className="text-[19px] font-extrabold text-obsidian leading-tight truncate">
+            <h3 className="text-[17px] font-extrabold text-obsidian leading-tight truncate">
               {draft.name}
             </h3>
-            <p className="text-xs text-slate-400 font-medium truncate mt-0.5">
+            <p className="text-[11px] text-slate-400 font-medium truncate mt-0.5">
               {draft.email || draft.handle}
             </p>
-            <div className="inline-flex items-center gap-1.5 mt-1.5 px-2.5 py-0.5 rounded-full bg-cobalt-soft text-cobalt text-[11px] font-bold">
-              <i className="ph-duotone ph-lightning text-xs" />
-              <span>{shortActivity}</span>
-            </div>
           </div>
         </div>
 
-        {/* Compact Body Stats Strip */}
         <button
-          onClick={() => setEditOpen(true)}
-          className="w-full grid grid-cols-4 gap-2 pt-3 border-t border-slate-100 text-center tabular-nums active:opacity-80 transition"
+          onClick={openEdit}
+          className="w-full grid grid-cols-4 gap-1.5 pt-2.5 border-t border-slate-100 text-center tabular-nums active:opacity-80 transition"
         >
-          <div className="py-2 px-1 rounded-2xl bg-frost">
-            <div className="text-[10px] font-semibold text-slate-400">Age</div>
-            <div className="text-[13px] font-extrabold text-obsidian mt-0.5">{draft.age}</div>
+          <div className="py-1.5 px-1 rounded-xl bg-frost">
+            <div className="text-[9.5px] font-semibold text-slate-400">Age</div>
+            <div className="text-xs font-extrabold text-obsidian mt-0.5">{draft.age}</div>
           </div>
-          <div className="py-2 px-1 rounded-2xl bg-frost">
-            <div className="text-[10px] font-semibold text-slate-400">Height</div>
-            <div className="text-[13px] font-extrabold text-obsidian mt-0.5">
+          <div className="py-1.5 px-1 rounded-xl bg-frost">
+            <div className="text-[9.5px] font-semibold text-slate-400">Height</div>
+            <div className="text-xs font-extrabold text-obsidian mt-0.5">
               {displayHeight(draft.heightCm)}
             </div>
           </div>
-          <div className="py-2 px-1 rounded-2xl bg-frost">
-            <div className="text-[10px] font-semibold text-slate-400">Weight</div>
-            <div className="text-[13px] font-extrabold text-obsidian mt-0.5">
+          <div className="py-1.5 px-1 rounded-xl bg-frost">
+            <div className="text-[9.5px] font-semibold text-slate-400">Weight</div>
+            <div className="text-xs font-extrabold text-obsidian mt-0.5">
               {displayWeight(draft.weightKg)}
             </div>
           </div>
-          <div className="py-2 px-1 rounded-2xl bg-cobalt-soft/70">
-            <div className="text-[10px] font-semibold text-cobalt/80">Goal</div>
-            <div className="text-[13px] font-extrabold text-cobalt mt-0.5">
+          <div className="py-1.5 px-1 rounded-xl bg-cobalt-soft/70">
+            <div className="text-[9.5px] font-semibold text-cobalt/80">Goal</div>
+            <div className="text-xs font-extrabold text-cobalt mt-0.5">
               {displayWeight(draft.targetWeightKg)}
             </div>
           </div>
@@ -428,61 +648,61 @@ export function ProfileScreen({
       </div>
 
       {/* Daily Goals Card */}
-      <div className="ios-fade-up segment-card p-5 space-y-3">
+      <div className="ios-fade-up segment-card p-4 space-y-2.5">
         <div className="flex items-center justify-between">
-          <span className="text-[15px] font-extrabold text-obsidian">Daily Goals</span>
+          <span className="text-[14px] font-extrabold text-obsidian">Daily Goals</span>
           <button
-            onClick={() => setEditOpen(true)}
+            onClick={openEdit}
             className="liquid-glass-btn text-[11px] font-bold px-3 py-1 rounded-full active:scale-95 transition"
           >
             Edit
           </button>
         </div>
 
-        <div className="grid grid-cols-2 gap-2.5 text-xs tabular-nums">
-          <div className="p-3 rounded-2xl bg-orange-50/90 flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-xl bg-white/80 text-orange-500 flex items-center justify-center shrink-0">
-              <i className="ph-duotone ph-fire text-lg" />
+        <div className="grid grid-cols-2 gap-2 text-xs tabular-nums">
+          <div className="p-2.5 rounded-2xl bg-orange-50/90 flex items-center gap-2">
+            <div className="w-8 h-8 rounded-xl bg-white/80 text-orange-500 flex items-center justify-center shrink-0">
+              <i className="ph-duotone ph-fire text-base" />
             </div>
             <div className="min-w-0">
               <div className="text-[10px] font-semibold text-orange-600/80">Calories</div>
-              <div className="text-sm font-extrabold text-orange-700 leading-tight">
+              <div className="text-[13px] font-extrabold text-orange-700 leading-tight">
                 {draft.targetKcal.toLocaleString()}
               </div>
             </div>
           </div>
 
-          <div className="p-3 rounded-2xl bg-emerald-50/90 flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-xl bg-white/80 text-emerald-500 flex items-center justify-center shrink-0">
-              <i className="ph-duotone ph-barbell text-lg" />
+          <div className="p-2.5 rounded-2xl bg-emerald-50/90 flex items-center gap-2">
+            <div className="w-8 h-8 rounded-xl bg-white/80 text-emerald-500 flex items-center justify-center shrink-0">
+              <i className="ph-duotone ph-barbell text-base" />
             </div>
             <div className="min-w-0">
               <div className="text-[10px] font-semibold text-emerald-600/80">Protein · {pPct}%</div>
-              <div className="text-sm font-extrabold text-emerald-700 leading-tight">
+              <div className="text-[13px] font-extrabold text-emerald-700 leading-tight">
                 {draft.targetProtein}g
               </div>
             </div>
           </div>
 
-          <div className="p-3 rounded-2xl bg-yellow-50/90 flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-xl bg-white/80 text-yellow-500 flex items-center justify-center shrink-0">
-              <i className="ph-duotone ph-grains text-lg" />
+          <div className="p-2.5 rounded-2xl bg-yellow-50/90 flex items-center gap-2">
+            <div className="w-8 h-8 rounded-xl bg-white/80 text-yellow-500 flex items-center justify-center shrink-0">
+              <i className="ph-duotone ph-grains text-base" />
             </div>
             <div className="min-w-0">
               <div className="text-[10px] font-semibold text-yellow-600/80">Carbs · {cPct}%</div>
-              <div className="text-sm font-extrabold text-yellow-700 leading-tight">
+              <div className="text-[13px] font-extrabold text-yellow-700 leading-tight">
                 {draft.targetCarbs}g
               </div>
             </div>
           </div>
 
-          <div className="p-3 rounded-2xl bg-orange-50/70 flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-xl bg-white/80 text-orange-500 flex items-center justify-center shrink-0">
-              <i className="ph-duotone ph-avocado text-lg" />
+          <div className="p-2.5 rounded-2xl bg-orange-50/70 flex items-center gap-2">
+            <div className="w-8 h-8 rounded-xl bg-white/80 text-orange-500 flex items-center justify-center shrink-0">
+              <i className="ph-duotone ph-avocado text-base" />
             </div>
             <div className="min-w-0">
               <div className="text-[10px] font-semibold text-orange-600/80">Fat · {fPct}%</div>
-              <div className="text-sm font-extrabold text-orange-700 leading-tight">
+              <div className="text-[13px] font-extrabold text-orange-700 leading-tight">
                 {draft.targetFat}g
               </div>
             </div>
@@ -490,39 +710,39 @@ export function ProfileScreen({
         </div>
       </div>
 
-      {/* Grouped Settings — Kalorio / iOS style */}
+      {/* Grouped Settings */}
       <div className="space-y-1.5">
         <div className="px-2 text-[11px] font-bold uppercase tracking-wider text-slate-400">
           Settings
         </div>
         <div className="ios-fade-up segment-card overflow-hidden divide-y divide-slate-100">
           <button
-            onClick={() => setEditOpen(true)}
-            className="w-full px-4 py-3.5 flex items-center gap-3 active:bg-frost transition text-left"
+            onClick={openEdit}
+            className="w-full px-4 py-3 flex items-center gap-3 active:bg-frost transition text-left"
           >
-            <div className="w-9 h-9 rounded-xl bg-cobalt-soft text-cobalt flex items-center justify-center shrink-0">
-              <i className="ph-duotone ph-user-circle text-xl" />
+            <div className="w-8 h-8 rounded-xl bg-cobalt-soft text-cobalt flex items-center justify-center shrink-0">
+              <i className="ph-duotone ph-user-circle text-lg" />
             </div>
             <div className="flex-1 min-w-0">
-              <div className="text-[14px] font-bold text-obsidian leading-tight">
+              <div className="text-[13.5px] font-bold text-obsidian leading-tight">
                 Personal Details
               </div>
-              <div className="text-[11px] text-slate-400 truncate mt-0.5">
-                Age, height, weight & goals
+              <div className="text-[10.5px] text-slate-400 truncate mt-0.5">
+                Photo, body stats & password
               </div>
             </div>
             <ChevronRight className="w-4 h-4 text-slate-300 shrink-0" />
           </button>
 
-          <div className="px-4 py-3.5 flex items-center gap-3">
-            <div className="w-9 h-9 rounded-xl bg-rose-50 text-rose-500 flex items-center justify-center shrink-0">
-              <i className="ph-duotone ph-heartbeat text-xl" />
+          <div className="px-4 py-3 flex items-center gap-3">
+            <div className="w-8 h-8 rounded-xl bg-rose-50 text-rose-500 flex items-center justify-center shrink-0">
+              <i className="ph-duotone ph-heartbeat text-lg" />
             </div>
             <div className="flex-1 min-w-0">
-              <div className="text-[14px] font-bold text-obsidian leading-tight">
+              <div className="text-[13.5px] font-bold text-obsidian leading-tight">
                 Health Connect
               </div>
-              <div className="text-[11px] text-slate-400 truncate mt-0.5">
+              <div className="text-[10.5px] text-slate-400 truncate mt-0.5">
                 {draft.appleHealthSync ? 'Syncing activity & weight' : 'Sync paused'}
               </div>
             </div>
@@ -530,25 +750,25 @@ export function ProfileScreen({
               role="switch"
               aria-checked={draft.appleHealthSync}
               onClick={toggleHealthSync}
-              className={`relative inline-flex h-7 w-12 items-center rounded-full transition-colors shrink-0 ${
+              className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors shrink-0 ${
                 draft.appleHealthSync ? 'bg-emerald-500' : 'bg-slate-200'
               }`}
             >
               <span
-                className={`inline-block h-5 w-5 transform rounded-full bg-white shadow-sm transition-transform ${
+                className={`inline-block h-4 w-4 transform rounded-full bg-white shadow-sm transition-transform ${
                   draft.appleHealthSync ? 'translate-x-6' : 'translate-x-1'
                 }`}
               />
             </button>
           </div>
 
-          <div className="px-4 py-3.5 flex items-center gap-3">
-            <div className="w-9 h-9 rounded-xl bg-yellow-50 text-yellow-600 flex items-center justify-center shrink-0">
-              <i className="ph-duotone ph-ruler text-xl" />
+          <div className="px-4 py-3 flex items-center gap-3">
+            <div className="w-8 h-8 rounded-xl bg-yellow-50 text-yellow-600 flex items-center justify-center shrink-0">
+              <i className="ph-duotone ph-ruler text-lg" />
             </div>
             <div className="flex-1 min-w-0">
-              <div className="text-[14px] font-bold text-obsidian leading-tight">Units</div>
-              <div className="text-[11px] text-slate-400 truncate mt-0.5">
+              <div className="text-[13.5px] font-bold text-obsidian leading-tight">Units</div>
+              <div className="text-[10.5px] text-slate-400 truncate mt-0.5">
                 {isImperial ? 'Imperial (lb / ft)' : 'Metric (kg / cm)'}
               </div>
             </div>
@@ -576,130 +796,32 @@ export function ProfileScreen({
         </div>
       </div>
 
-      {/* Account & Security Group */}
-      <div className="space-y-1.5">
-        <div className="px-2 text-[11px] font-bold uppercase tracking-wider text-slate-400">
-          Account & Security
-        </div>
-        <div className="ios-fade-up segment-card overflow-hidden divide-y divide-slate-100">
-          <div className="px-4 py-3.5 flex items-center gap-3">
-            <div className="w-9 h-9 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
-              <ShieldCheck className="w-4 h-4" />
-            </div>
-            <div className="flex-1 min-w-0">
-              <div className="text-[14px] font-bold text-obsidian leading-tight">
-                Sign-in Protection
-              </div>
-              <div className="text-[11px] text-slate-400 truncate mt-0.5">
-                {authMethodLabel || 'Protected'}
-              </div>
-            </div>
-            <span className="px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-600 text-[10px] font-bold">
-              Active
-            </span>
-          </div>
-
-          <button
-            onClick={() => {
-              setShowPwForm(v => !v);
-              setPwError(null);
-            }}
-            className="w-full px-4 py-3.5 flex items-center gap-3 active:bg-frost transition text-left"
-          >
-            <div className="w-9 h-9 rounded-xl bg-slate-100 text-slate-600 flex items-center justify-center shrink-0">
-              <Lock className="w-4 h-4" />
-            </div>
-            <div className="flex-1 min-w-0">
-              <div className="text-[14px] font-bold text-obsidian leading-tight">
-                {hasPassword ? 'Change Password' : 'Set Password'}
-              </div>
-              <div className="text-[11px] text-slate-400 truncate mt-0.5">
-                {showPwForm ? 'Close password form' : 'Keep your account secure'}
-              </div>
-            </div>
-            <ChevronRight
-              className={`w-4 h-4 text-slate-300 shrink-0 transition-transform ${
-                showPwForm ? 'rotate-90' : ''
-              }`}
-            />
-          </button>
-
-          {showPwForm && (
-            <form onSubmit={handleChangePassword} className="px-4 py-3.5 space-y-2.5 bg-frost/50">
-              {hasPassword && (
-                <input
-                  type="password"
-                  required
-                  value={currentPassword}
-                  onChange={e => setCurrentPassword(e.target.value)}
-                  placeholder="Current password"
-                  className="w-full px-3.5 py-2.5 rounded-2xl bg-white text-xs font-medium text-obsidian focus:outline-none focus:ring-2 focus:ring-cobalt/30"
-                />
-              )}
-              <input
-                type="password"
-                required
-                minLength={8}
-                value={newPassword}
-                onChange={e => setNewPassword(e.target.value)}
-                placeholder="New password (8+ chars, letter & number)"
-                className="w-full px-3.5 py-2.5 rounded-2xl bg-white text-xs font-medium text-obsidian focus:outline-none focus:ring-2 focus:ring-cobalt/30"
-              />
-              {pwError && (
-                <div className="px-3 py-2 rounded-xl bg-rose-50 text-rose-600 text-[11px] font-semibold">
-                  {pwError}
-                </div>
-              )}
-              <button
-                type="submit"
-                disabled={pwSaving}
-                className="w-full py-2.5 rounded-full bg-cobalt text-white text-xs font-bold active:scale-95 transition disabled:opacity-60"
-              >
-                {pwSaving ? 'Updating...' : 'Save Password'}
-              </button>
-            </form>
-          )}
-
-          <div className="px-4 py-3 flex items-center justify-between">
-            <div className="flex items-center gap-3">
-              <div className="w-9 h-9 rounded-xl bg-frost text-slate-400 flex items-center justify-center shrink-0">
-                <i className="ph-duotone ph-info text-xl" />
-              </div>
-              <span className="text-[14px] font-bold text-obsidian">App Version</span>
-            </div>
-            <span className="text-xs font-bold text-slate-400 tabular-nums">v{APP_VERSION}</span>
-          </div>
-        </div>
-      </div>
-
-      {/* Sign Out & Delete Group */}
-      <div className="ios-fade-up segment-card overflow-hidden divide-y divide-slate-100">
+      {/* Compact Sign Out & Delete Buttons */}
+      <div className="grid grid-cols-2 gap-2 pt-0.5">
         <button
           onClick={() => setConfirmModal('logout')}
-          className="w-full px-4 py-3.5 flex items-center gap-3 active:bg-frost transition text-left"
+          className="py-2.5 px-3 rounded-2xl bg-white border border-slate-200/80 text-obsidian text-xs font-bold flex items-center justify-center gap-1.5 shadow-xs active:scale-95 transition"
         >
-          <div className="w-9 h-9 rounded-xl bg-slate-100 text-obsidian flex items-center justify-center shrink-0">
-            <LogOut className="w-4 h-4" />
-          </div>
-          <span className="flex-1 text-[14px] font-bold text-obsidian">Sign Out</span>
-          <ChevronRight className="w-4 h-4 text-slate-300 shrink-0" />
+          <LogOut className="w-3.5 h-3.5" />
+          <span>Sign Out</span>
         </button>
-
         <button
           onClick={() => setConfirmModal('delete')}
-          className="w-full px-4 py-3.5 flex items-center gap-3 active:bg-rose-50/60 transition text-left"
+          className="py-2.5 px-3 rounded-2xl bg-rose-50 border border-rose-200/70 text-rose-600 text-xs font-bold flex items-center justify-center gap-1.5 active:scale-95 transition"
         >
-          <div className="w-9 h-9 rounded-xl bg-rose-50 text-rose-600 flex items-center justify-center shrink-0">
-            <Trash2 className="w-4 h-4" />
-          </div>
-          <span className="flex-1 text-[14px] font-bold text-rose-600">Delete Account</span>
-          <ChevronRight className="w-4 h-4 text-rose-200 shrink-0" />
+          <Trash2 className="w-3.5 h-3.5" />
+          <span>Delete Account</span>
         </button>
+      </div>
+
+      {/* Subtle footer version */}
+      <div className="text-center text-[10px] font-semibold text-slate-300 tabular-nums pt-0.5">
+        KRYO v{APP_VERSION}
       </div>
 
       {/* Confirmation Modal */}
       {confirmModal && (
-        <div className="fixed inset-0 z-50 bg-obsidian/45 backdrop-blur-sm flex items-center justify-center p-5">
+        <div className="fixed inset-0 z-50 w-full h-[100dvh] bg-obsidian/45 backdrop-blur-sm flex items-center justify-center p-5">
           <div className="ios-fade-up w-full max-w-[330px] bg-white rounded-[28px] p-5 space-y-4 shadow-2xl text-center">
             <div
               className={`w-12 h-12 mx-auto rounded-2xl flex items-center justify-center ${

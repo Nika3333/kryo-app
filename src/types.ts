@@ -152,6 +152,7 @@ export interface UserProfile {
   email?: string | null;
   birthDate?: string | null;
   onboardingDone?: boolean;
+  avatarUrl?: string | null;
   age: number;
   heightCm: number;
   weightKg: number;

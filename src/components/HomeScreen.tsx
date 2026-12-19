@@ -198,9 +198,9 @@ export function HomeScreen({
 
         <button
           onClick={() => onNavigate('ai-coach')}
-          className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white border border-slate-900/8 text-obsidian active:scale-95 transition-transform shadow-xs"
+          className="liquid-glass-btn flex items-center gap-1.5 px-3 py-1.5 rounded-full active:scale-95 transition-transform"
         >
-          <Sparkles className="w-3.5 h-3.5 text-cobalt" />
+          <Sparkles className="w-3.5 h-3.5" />
           <span className="text-[11px] font-bold">Ask AI</span>
         </button>
       </div>

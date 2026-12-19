@@ -36,11 +36,13 @@ export function StatisticsScreen({
   profile,
   weekDays,
   onApplyCheckInSuccess,
+  onProfileUpdated,
   onToast
 }: StatisticsScreenProps) {
   const [analytics, setAnalytics] = useState<ExpenditureAnalytics | null>(null);
   const [monthLogs, setMonthLogs] = useState<WeeklyDaySummary[]>(weekDays);
   const [weighInInput, setWeighInInput] = useState('');
+  const [loggingWeight, setLoggingWeight] = useState(false);
   const [graphStyle, setGraphStyle] = useState<GraphStyle>(readSavedGraphStyle);
   const [viewMonth, setViewMonth] = useState(() => {
     const now = new Date();
@@ -76,20 +78,26 @@ export function StatisticsScreen({
   }, [activeGoal]);
 
   async function handleWeighIn() {
-    const raw = parseFloat(weighInInput);
-    if (!Number.isFinite(raw) || raw <= 20) {
+    const normalized = weighInInput.trim().replace(',', '.');
+    const raw = parseFloat(normalized);
+    if (!Number.isFinite(raw) || raw < (isImperial ? 45 : 20) || raw > (isImperial ? 880 : 400)) {
       onToast(`Enter a valid weight (${weightUnit})`);
       return;
     }
-    const kgValue = isImperial ? raw / 2.20462 : raw;
+    const kgValue = Math.round((isImperial ? raw / 2.20462 : raw) * 10) / 10;
+    setLoggingWeight(true);
     try {
-      await kryoApi.logWeighIn(Math.round(kgValue * 10) / 10);
+      await kryoApi.logWeighIn(kgValue);
+      const updatedProfile = await kryoApi.updateUserProfile({ weightKg: kgValue }).catch(() => null);
+      if (updatedProfile) onProfileUpdated(updatedProfile);
       setWeighInInput('');
       await loadAnalytics();
       await onApplyCheckInSuccess();
       onToast(`Logged ${raw.toFixed(1)} ${weightUnit}`);
     } catch (err) {
       onToast(err instanceof Error ? err.message : 'Failed to log weight');
+    } finally {
+      setLoggingWeight(false);
     }
   }
 
@@ -477,57 +485,64 @@ export function StatisticsScreen({
         )}
       </div>
 
-      {/* Weight Progress Card */}
-      <div className="ios-fade-up segment-card p-5 space-y-3.5">
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-2xl bg-cobalt-soft text-cobalt flex items-center justify-center shrink-0">
-            <i className="ph-duotone ph-scales text-xl" />
-          </div>
-          <div>
-            <div className="text-[11px] font-semibold text-slate-400">Weight Progress</div>
-            <div className="text-[15px] font-extrabold text-obsidian leading-tight">
-              Track & log weigh-ins
+      {/* Clean Weight Card */}
+      <div className="ios-fade-up segment-card p-4 space-y-3">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-2.5">
+            <div className="w-8 h-8 rounded-xl bg-cobalt-soft text-cobalt flex items-center justify-center shrink-0">
+              <i className="ph-duotone ph-scales text-lg" />
             </div>
+            <span className="text-sm font-extrabold text-obsidian">Weight</span>
           </div>
+          <span className="text-xs font-extrabold text-cobalt tabular-nums">
+            {fmtWeight(currentKg)} {weightUnit}
+          </span>
         </div>
 
-        <div className="grid grid-cols-3 gap-2 text-center tabular-nums">
-          <div className="py-2.5 px-1 rounded-2xl bg-frost">
-            <div className="text-[10px] font-semibold text-slate-400">Scale</div>
-            <div className="text-[13px] font-extrabold text-obsidian mt-0.5">
+        <div className="grid grid-cols-3 gap-1.5 text-center tabular-nums">
+          <div className="py-2 px-1 rounded-xl bg-frost">
+            <div className="text-[9.5px] font-semibold text-slate-400">Current</div>
+            <div className="text-xs font-extrabold text-obsidian mt-0.5">
               {fmtWeight(currentKg)} {weightUnit}
             </div>
           </div>
-          <div className="py-2.5 px-1 rounded-2xl bg-frost">
-            <div className="text-[10px] font-semibold text-slate-400">Trend</div>
-            <div className="text-[13px] font-extrabold text-obsidian mt-0.5">
+          <div className="py-2 px-1 rounded-xl bg-frost">
+            <div className="text-[9.5px] font-semibold text-slate-400">Trend</div>
+            <div className="text-xs font-extrabold text-obsidian mt-0.5">
               {fmtWeight(trendKg)} {weightUnit}
             </div>
           </div>
-          <div className="py-2.5 px-1 rounded-2xl bg-cobalt-soft/80">
-            <div className="text-[10px] font-semibold text-cobalt/80">Goal</div>
-            <div className="text-[13px] font-extrabold text-cobalt mt-0.5">
+          <div className="py-2 px-1 rounded-xl bg-cobalt-soft/75">
+            <div className="text-[9.5px] font-semibold text-cobalt/80">Goal</div>
+            <div className="text-xs font-extrabold text-cobalt mt-0.5">
               {fmtWeight(profile.targetWeightKg)} {weightUnit}
             </div>
           </div>
         </div>
 
-        <div className="flex gap-2 pt-0.5">
+        <form
+          onSubmit={e => {
+            e.preventDefault();
+            handleWeighIn();
+          }}
+          className="flex items-center gap-2"
+        >
           <input
-            type="number"
-            step="0.1"
+            type="text"
+            inputMode="decimal"
             value={weighInInput}
             onChange={e => setWeighInInput(e.target.value)}
-            placeholder={`Log weight (${weightUnit})`}
-            className="flex-1 px-4 py-2.5 rounded-full bg-frost text-xs font-semibold text-obsidian tabular-nums focus:outline-none focus:ring-2 focus:ring-cobalt/25"
+            placeholder={`Enter weight (${weightUnit})`}
+            className="flex-1 px-3.5 py-2.5 rounded-full bg-frost text-xs font-semibold text-obsidian tabular-nums focus:outline-none focus:ring-2 focus:ring-cobalt/25"
           />
           <button
-            onClick={handleWeighIn}
-            className="px-5 py-2.5 rounded-full bg-cobalt text-white text-xs font-bold active:scale-95 transition shadow-xs"
+            type="submit"
+            disabled={loggingWeight || !weighInInput.trim()}
+            className="liquid-glass-btn px-4 py-2.5 rounded-full text-xs font-bold active:scale-95 transition disabled:opacity-45 shrink-0"
           >
-            Log
+            {loggingWeight ? '...' : 'Log'}
           </button>
-        </div>
+        </form>
       </div>
     </div>
   );

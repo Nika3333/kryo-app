@@ -145,6 +145,7 @@ interface UserRow {
   password_hash?: string | null;
   birth_date?: string | null;
   onboarding_done?: number | null;
+  avatar_url?: string | null;
   age: number;
   height_cm: number;
   weight_kg: number;
@@ -209,6 +210,7 @@ function formatUserProfile(u: UserRow) {
     email: u.email ?? null,
     birthDate: u.birth_date ?? null,
     onboardingDone: Boolean(u.onboarding_done),
+    avatarUrl: u.avatar_url ?? null,
     age: Number(u.age),
     heightCm: Number(u.height_cm),
     weightKg: Number(u.weight_kg),
@@ -1762,6 +1764,17 @@ export function createV1Router(db: DbAdapter): Router {
             : 0
           : Number(current.onboarding_done ?? 0);
 
+      let nextAvatarUrl = current.avatar_url ?? null;
+      if (b.avatarUrl === null || b.avatarUrl === '') {
+        nextAvatarUrl = null;
+      } else if (
+        typeof b.avatarUrl === 'string' &&
+        /^data:image\/(png|jpeg|jpg|webp);base64,[A-Za-z0-9+/=]+$/.test(b.avatarUrl) &&
+        b.avatarUrl.length <= 450_000
+      ) {
+        nextAvatarUrl = b.avatarUrl;
+      }
+
       await db.execute(
         `UPDATE users SET
           name = $1,
@@ -1781,8 +1794,9 @@ export function createV1Router(db: DbAdapter): Router {
           birth_date = $15,
           onboarding_done = $16,
           tdee_kcal = $17,
-          updated_at = $18
-        WHERE id = $19`,
+          avatar_url = $18,
+          updated_at = $19
+        WHERE id = $20`,
         [
           b.name !== undefined ? sanitizeText(b.name, 80) || current.name : current.name,
           b.handle !== undefined ? sanitizeText(b.handle, 40) || current.handle : current.handle,
@@ -1801,6 +1815,7 @@ export function createV1Router(db: DbAdapter): Router {
           nextBirthDate,
           nextOnboardingDone,
           Math.round(clampNum(b.tdeeKcal, 800, 10000, Number(current.tdee_kcal))),
+          nextAvatarUrl,
           now,
           userId
         ]
