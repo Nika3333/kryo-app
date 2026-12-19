@@ -1,6 +1,6 @@
 {
-  "name": "KRYO — Adaptive Nutrition Tracker",
-  "short_name": "KRYO",
+  "name": "Nutricio — Nutrition & Calorie Tracker",
+  "short_name": "Nutricio",
   "description": "Adaptive nutrition tracking, AI meal vision, barcode scanning, and TDEE telemetry.",
   "id": "/",
   "start_url": "/",
@@ -11,6 +11,12 @@
   "theme_color": "#F6F7FB",
   "categories": ["health", "fitness", "food"],
   "icons": [
+    {
+      "src": "/icons/nutricio-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    },
     {
       "src": "/icons/icon-192.png",
       "sizes": "192x192",

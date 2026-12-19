@@ -106,11 +106,11 @@ export function AuthScreen({ onAuthenticated }: AuthScreenProps) {
         {/* Brand Header */}
         <div className="text-center space-y-2">
           <div className="w-16 h-16 mx-auto rounded-[22px] bg-gradient-to-br from-cobalt to-cobalt-ice text-white flex items-center justify-center shadow-lg">
-            <i className="ph-duotone ph-snowflake text-4xl" />
+            <i className="ph-duotone ph-plant text-4xl" />
           </div>
           <div>
             <div className="inline-flex items-center gap-1.5">
-              <h1 className="text-2xl font-extrabold tracking-tight text-obsidian">KRYO</h1>
+              <h1 className="text-2xl font-extrabold tracking-tight text-obsidian">Nutricio</h1>
               <span className="px-1.5 py-0.5 rounded-full bg-white text-[10px] font-bold text-slate-400 shadow-xs">
                 v{APP_VERSION}
               </span>

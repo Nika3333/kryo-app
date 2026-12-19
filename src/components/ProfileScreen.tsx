@@ -935,7 +935,7 @@ export function ProfileScreen({
 
       {/* Subtle footer version */}
       <div className="text-center text-[10px] font-semibold text-slate-300 tabular-nums pt-0.5">
-        KRYO v{APP_VERSION}
+        Nutricio v{APP_VERSION}
       </div>
 
       {/* Confirmation Modal */}
@@ -962,7 +962,7 @@ export function ProfileScreen({
               <p className="text-xs text-slate-500 leading-relaxed">
                 {confirmModal === 'delete'
                   ? 'Are you sure? This will permanently delete your account, meals, custom foods, and chat history.'
-                  : 'Are you sure you want to sign out of KRYO on this device?'}
+                  : 'Are you sure you want to sign out of Nutricio on this device?'}
               </p>
             </div>
             <div className="grid grid-cols-2 gap-2 pt-1">
