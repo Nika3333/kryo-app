@@ -189,7 +189,7 @@ export function AuthScreen({ onAuthenticated }: AuthScreenProps) {
                   type="button"
                   onClick={() => setShowPassword(v => !v)}
                   aria-label={showPassword ? 'Hide password' : 'Show password'}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-obsidian p-1"
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 active:opacity-70 transition-opacity p-1"
                 >
                   {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                 </button>
