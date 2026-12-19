@@ -1,57 +1,45 @@
 import { useEffect, useState } from 'react';
 import { kryoApi } from '../api/client';
-import type { ExpenditureAnalytics, UserProfile } from '../types';
+import type { ExpenditureAnalytics, UserProfile, WeeklyDaySummary } from '../types';
 
 interface StatisticsScreenProps {
   profile: UserProfile;
+  weekDays: WeeklyDaySummary[];
   onApplyCheckInSuccess: () => Promise<void>;
   onProfileUpdated: (updated: UserProfile) => void;
   onToast: (msg: string) => void;
 }
 
-const GOALS = ['Cut (-0.5 kg/wk)', 'Maintain', 'Lean Bulk'] as const;
+function compactKcal(val: number): string {
+  if (!val || val <= 0) return '0';
+  if (val >= 1000) return `${(val / 1000).toFixed(1).replace(/\.0$/, '')}k`;
+  return String(Math.round(val));
+}
 
 export function StatisticsScreen({
   profile,
+  weekDays,
   onApplyCheckInSuccess,
-  onProfileUpdated,
   onToast
 }: StatisticsScreenProps) {
-  const [selectedGoal, setSelectedGoal] = useState<string>(
-    profile.goalStrategy || 'Cut (-0.5 kg/wk)'
-  );
   const [analytics, setAnalytics] = useState<ExpenditureAnalytics | null>(null);
   const [weighInInput, setWeighInInput] = useState('');
   const [savingCheckIn, setSavingCheckIn] = useState(false);
 
+  const activeGoal = profile.goalStrategy || 'Cut (-0.5 kg/wk)';
   const isImperial = profile.units.includes('Imperial');
   const weightUnit = isImperial ? 'lb' : 'kg';
   const fmtWeight = (kg: number) =>
     isImperial ? (kg * 2.20462).toFixed(1) : kg.toFixed(1);
 
-  async function loadAnalytics(goal: string) {
-    const res = await kryoApi.getExpenditureAnalytics('30d', goal);
+  async function loadAnalytics() {
+    const res = await kryoApi.getExpenditureAnalytics('30d', activeGoal);
     setAnalytics(res);
   }
 
   useEffect(() => {
-    setSelectedGoal(profile.goalStrategy || 'Cut (-0.5 kg/wk)');
-  }, [profile.goalStrategy]);
-
-  useEffect(() => {
-    loadAnalytics(selectedGoal).catch(() => {});
-  }, [selectedGoal]);
-
-  async function handleSelectGoal(goal: string) {
-    setSelectedGoal(goal);
-    try {
-      const updated = await kryoApi.updateUserProfile({ goalStrategy: goal });
-      onProfileUpdated(updated);
-      onToast(`Strategy set to ${goal.replace(' (-0.5 kg/wk)', '')}`);
-    } catch {
-      onToast('Could not save strategy');
-    }
-  }
+    loadAnalytics().catch(() => {});
+  }, [activeGoal]);
 
   async function handleWeighIn() {
     const raw = parseFloat(weighInInput);
@@ -63,7 +51,7 @@ export function StatisticsScreen({
     try {
       await kryoApi.logWeighIn(Math.round(kgValue * 10) / 10);
       setWeighInInput('');
-      await loadAnalytics(selectedGoal);
+      await loadAnalytics();
       await onApplyCheckInSuccess();
       onToast(`Logged ${raw.toFixed(1)} ${weightUnit}`);
     } catch (err) {
@@ -74,7 +62,7 @@ export function StatisticsScreen({
   async function handleApplyCheckIn() {
     setSavingCheckIn(true);
     try {
-      await kryoApi.applyCheckIn(selectedGoal);
+      await kryoApi.applyCheckIn(activeGoal);
       await onApplyCheckInSuccess();
       onToast('Targets updated (+65 kcal)');
     } finally {
@@ -89,39 +77,85 @@ export function StatisticsScreen({
     { day: 'W4', date: '', val: 2540, pct: 95 }
   ];
 
-  const shortGoal = (g: string) => {
-    if (g.startsWith('Cut')) return 'Cut';
-    if (g.startsWith('Lean')) return 'Bulk';
-    return 'Maintain';
-  };
+  const loggedDays = weekDays.filter(d => d.kcal > 0);
+  const avgKcal = loggedDays.length
+    ? Math.round(loggedDays.reduce((s, d) => s + d.kcal, 0) / loggedDays.length)
+    : 0;
+  const totalWeekKcal = weekDays.reduce((s, d) => s + d.kcal, 0);
 
   return (
-    <div className="p-4 pb-8 space-y-4 bg-frost min-h-full">
+    <div className="p-4 pb-6 space-y-4 bg-frost min-h-full">
       {/* Header */}
       <div className="flex items-center justify-between pt-0.5">
         <h2 className="text-[24px] font-extrabold tracking-tight text-obsidian leading-none">
           Statistics
         </h2>
-        <span className="px-3 py-1 rounded-full bg-white shadow-xs text-[11px] font-bold text-slate-400">
-          30 Days
+        <span className="px-3 py-1 rounded-full bg-white border border-slate-900/5 shadow-xs text-[11px] font-bold text-slate-400">
+          This Week
         </span>
       </div>
 
-      {/* Kalorio-style Goal Toggler */}
-      <div className="grid grid-cols-3 gap-1 p-1 rounded-full bg-white shadow-xs">
-        {GOALS.map(goal => (
-          <button
-            key={goal}
-            onClick={() => handleSelectGoal(goal)}
-            className={`py-2 px-2 rounded-full text-xs font-bold transition ${
-              selectedGoal === goal
-                ? 'bg-cobalt text-white shadow-xs'
-                : 'text-slate-400 hover:text-obsidian'
-            }`}
-          >
-            {shortGoal(goal)}
-          </button>
-        ))}
+      {/* Kalorio-style 7-Day Calendar Card */}
+      <div className="ios-fade-up segment-card p-4 space-y-3">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <div className="w-8 h-8 rounded-xl bg-cobalt-soft text-cobalt flex items-center justify-center shrink-0">
+              <i className="ph-duotone ph-calendar-dots text-lg" />
+            </div>
+            <span className="text-sm font-extrabold text-obsidian">Weekly Calendar</span>
+          </div>
+          <span className="text-[11px] font-bold text-cobalt tabular-nums">
+            {loggedDays.length}/7 logged
+          </span>
+        </div>
+
+        <div className="grid grid-cols-7 gap-1">
+          {weekDays.map(day => {
+            const dObj = new Date(`${day.date}T12:00:00`);
+            const weekday = dObj.toLocaleDateString('en-US', { weekday: 'short' }).slice(0, 2);
+            const hasData = day.mealCount > 0 && day.kcal > 0;
+            const pct = hasData ? Math.min(100, Math.max(6, day.pct)) : 0;
+            const ringBg = hasData
+              ? `conic-gradient(#2563EB ${pct}%, #E5E7EB ${pct}% 100%)`
+              : '#E5E7EB';
+
+            return (
+              <div key={day.date} className="flex flex-col items-center gap-1">
+                <span className="text-[10px] font-semibold text-slate-400">{weekday}</span>
+                <div
+                  className="w-9 h-9 rounded-full flex items-center justify-center"
+                  style={{ background: ringBg }}
+                >
+                  <div className="w-[30px] h-[30px] rounded-full bg-white flex items-center justify-center text-[11px] font-bold tabular-nums text-obsidian">
+                    {dObj.getDate()}
+                  </div>
+                </div>
+                <span
+                  className={`text-[9px] font-bold tabular-nums leading-none ${
+                    hasData ? 'text-cobalt' : 'text-slate-300'
+                  }`}
+                >
+                  {compactKcal(day.kcal)}
+                </span>
+              </div>
+            );
+          })}
+        </div>
+
+        <div className="grid grid-cols-2 gap-2 pt-2 border-t border-slate-100 tabular-nums">
+          <div className="px-3 py-2 rounded-2xl bg-frost flex items-center justify-between">
+            <span className="text-[11px] font-semibold text-slate-400">Avg / day</span>
+            <strong className="text-xs font-extrabold text-obsidian">
+              {avgKcal.toLocaleString()} kcal
+            </strong>
+          </div>
+          <div className="px-3 py-2 rounded-2xl bg-frost flex items-center justify-between">
+            <span className="text-[11px] font-semibold text-slate-400">7d total</span>
+            <strong className="text-xs font-extrabold text-obsidian">
+              {compactKcal(totalWeekKcal)} kcal
+            </strong>
+          </div>
+        </div>
       </div>
 
       {/* Expenditure Chart Card */}
@@ -225,21 +259,19 @@ export function StatisticsScreen({
         </div>
       </div>
 
-      {/* Light Weekly Check-In Card */}
+      {/* Weekly Check-In Card */}
       <div className="ios-fade-up segment-card p-5 space-y-3">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
-              <i className="ph-duotone ph-sparkle text-lg" />
+        <div className="flex items-center gap-2.5">
+          <div className="w-9 h-9 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
+            <i className="ph-duotone ph-sparkle text-lg" />
+          </div>
+          <div>
+            <div className="text-[14px] font-extrabold text-obsidian leading-tight">
+              Weekly Check-In
             </div>
-            <div>
-              <div className="text-[14px] font-extrabold text-obsidian leading-tight">
-                Weekly Check-In
-              </div>
-              <div className="text-[11px] font-medium text-slate-400">
-                {analytics?.checkIn.date ?? 'Dec 14'} ·{' '}
-                {(analytics?.recommendedDailyKcal ?? profile.targetKcal).toLocaleString()} kcal/day
-              </div>
+            <div className="text-[11px] font-medium text-slate-400">
+              {analytics?.checkIn.date ?? 'Dec 14'} ·{' '}
+              {(analytics?.recommendedDailyKcal ?? profile.targetKcal).toLocaleString()} kcal/day
             </div>
           </div>
         </div>
@@ -249,13 +281,13 @@ export function StatisticsScreen({
           <strong className="text-obsidian">+{analytics?.checkIn.deltaKcal ?? 65} kcal/day</strong>.
           Add{' '}
           <strong className="text-obsidian">+{analytics?.checkIn.carbsDeltaGrams ?? 16}g carbs</strong>{' '}
-          to stay aligned with <strong className="text-cobalt">{shortGoal(selectedGoal)}</strong>.
+          to match your latest pace.
         </p>
 
         <button
           disabled={savingCheckIn}
           onClick={handleApplyCheckIn}
-          className="w-full py-3 rounded-full bg-cobalt-soft text-cobalt font-extrabold text-xs active:scale-95 transition disabled:opacity-60"
+          className="w-full py-3 rounded-full bg-cobalt text-white font-extrabold text-xs active:scale-95 transition disabled:opacity-60 shadow-xs"
         >
           {savingCheckIn ? 'Updating...' : 'Apply Adjustment'}
         </button>

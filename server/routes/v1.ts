@@ -878,6 +878,48 @@ export function createV1Router(db: DbAdapter): Router {
     }
   });
 
+  router.put('/logs/daily/:id', async (req, res, next) => {
+    try {
+      const userId = String(res.locals.userId);
+      const id = sanitizeText(req.params.id, 80);
+      const existing = await db.queryOne<{
+        id: string;
+        log_date: string;
+        name: string;
+        grams: number;
+        kcal: number;
+        protein: number;
+        carbs: number;
+        fat: number;
+      }>(
+        'SELECT id, log_date, name, grams, kcal, protein, carbs, fat FROM meal_logs WHERE id = $1 AND user_id = $2',
+        [id, userId]
+      );
+      if (!existing) {
+        res.status(404).json({ error: 'Meal entry not found' });
+        return;
+      }
+
+      const name = sanitizeText(req.body?.name ?? existing.name, 120) || existing.name;
+      const grams = Math.max(1, Math.min(5000, Number(req.body?.grams ?? existing.grams) || existing.grams));
+      const kcal = Math.max(0, Math.min(10000, Math.round(Number(req.body?.kcal ?? existing.kcal) || 0)));
+      const p = Math.max(0, Math.min(1000, Math.round((Number(req.body?.p ?? req.body?.protein ?? existing.protein) || 0) * 10) / 10));
+      const c = Math.max(0, Math.min(1000, Math.round((Number(req.body?.c ?? req.body?.carbs ?? existing.carbs) || 0) * 10) / 10));
+      const f = Math.max(0, Math.min(1000, Math.round((Number(req.body?.f ?? req.body?.fat ?? existing.fat) || 0) * 10) / 10));
+
+      await db.execute(
+        'UPDATE meal_logs SET name = $1, grams = $2, kcal = $3, protein = $4, carbs = $5, fat = $6 WHERE id = $7 AND user_id = $8',
+        [name, grams, kcal, p, c, f, id, userId]
+      );
+
+      const date = getSafeDateParam(req.query.date || req.body?.logDate || existing.log_date);
+      const summary = await buildDailySummary(db, userId, date);
+      res.json(summary);
+    } catch (err) {
+      next(err);
+    }
+  });
+
   router.delete('/logs/daily/:id', async (req, res, next) => {
     try {
       const userId = String(res.locals.userId);

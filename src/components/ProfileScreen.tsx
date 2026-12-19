@@ -192,7 +192,7 @@ export function ProfileScreen({
   // Full-screen Edit Profile view (zero modal centering/scroll issues)
   if (editOpen) {
     return (
-      <div className="p-4 pb-8 space-y-4 bg-frost min-h-full">
+      <div className="edit-page-enter p-4 pb-6 space-y-4 bg-frost min-h-full">
         <div className="flex items-center justify-between pt-0.5">
           <button
             onClick={() => {
@@ -363,7 +363,7 @@ export function ProfileScreen({
   }
 
   return (
-    <div className="p-4 pb-8 space-y-4 bg-frost min-h-full relative">
+    <div className="p-4 pb-6 space-y-4 bg-frost min-h-full relative">
       {/* Top Header */}
       <div className="flex items-center justify-between pt-0.5">
         <h2 className="text-[24px] font-extrabold tracking-tight text-obsidian leading-none">

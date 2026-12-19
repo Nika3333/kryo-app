@@ -176,6 +176,17 @@ test('GET /v1/logs/daily, POST /v1/logs/daily, GET /v1/logs/week, and DELETE per
   assert.equal(week.data.days.length, 7);
   assert.equal(week.data.days[week.data.days.length - 1].kcal, 350);
 
+  const edited = await apiJson<{ totals: { kcal: number }; meals: Array<{ name: string; kcal: number }> }>(
+    `/v1/logs/daily/${created.data.loggedId}`,
+    {
+      method: 'PUT',
+      body: JSON.stringify({ name: 'Edited Bowl', grams: 300, kcal: 420, p: 45, c: 35, f: 10 })
+    }
+  );
+  assert.equal(edited.status, 200);
+  assert.equal(edited.data.totals.kcal, 420);
+  assert.equal(edited.data.meals[0].name, 'Edited Bowl');
+
   const deleted = await apiJson<{ totals: { kcal: number }; meals: unknown[] }>(
     `/v1/logs/daily/${created.data.loggedId}`,
     { method: 'DELETE' }

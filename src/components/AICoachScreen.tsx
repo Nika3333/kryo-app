@@ -16,19 +16,54 @@ const QUICK_TOPICS = [
 ];
 
 const AI_MODES = ['Default', 'Goggins'] as const;
+const AI_CACHE_KEY = 'kryo_ai_settings_v1';
+
+interface CachedAiSettings {
+  name: string;
+  style: string;
+  memory: string;
+  learnFromChats: boolean;
+  gogginsTheme: boolean;
+}
+
+function readCachedAiSettings(): CachedAiSettings | null {
+  try {
+    const raw = localStorage.getItem(AI_CACHE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<CachedAiSettings>;
+    return {
+      name: typeof parsed.name === 'string' && parsed.name.trim() ? parsed.name : 'AI Coach',
+      style: parsed.style === 'Goggins' ? 'Goggins' : 'Default',
+      memory: typeof parsed.memory === 'string' ? parsed.memory : '',
+      learnFromChats: typeof parsed.learnFromChats === 'boolean' ? parsed.learnFromChats : true,
+      gogginsTheme: typeof parsed.gogginsTheme === 'boolean' ? parsed.gogginsTheme : true
+    };
+  } catch {
+    return null;
+  }
+}
+
+function writeCachedAiSettings(s: CachedAiSettings) {
+  try {
+    localStorage.setItem(AI_CACHE_KEY, JSON.stringify(s));
+  } catch {
+    // Ignore storage errors
+  }
+}
 
 export function AICoachScreen({ date, onNavigate }: AICoachScreenProps) {
+  const cached = readCachedAiSettings();
   const [messages, setMessages] = useState<CoachMessage[]>([]);
   const [input, setInput] = useState('');
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [showSettings, setShowSettings] = useState(false);
 
-  const [aiName, setAiName] = useState('AI Coach');
-  const [aiStyle, setAiStyle] = useState<string>('Default');
-  const [aiMemory, setAiMemory] = useState('');
-  const [learnFromChats, setLearnFromChats] = useState(true);
-  const [gogginsTheme, setGogginsTheme] = useState(true);
+  const [aiName, setAiName] = useState(cached?.name || 'AI Coach');
+  const [aiStyle, setAiStyle] = useState<string>(cached?.style || 'Default');
+  const [aiMemory, setAiMemory] = useState(cached?.memory || '');
+  const [learnFromChats, setLearnFromChats] = useState(cached?.learnFromChats ?? true);
+  const [gogginsTheme, setGogginsTheme] = useState(cached?.gogginsTheme ?? true);
   const [savingSettings, setSavingSettings] = useState(false);
   const [settingsSaved, setSettingsSaved] = useState(false);
 
@@ -45,11 +80,19 @@ export function AICoachScreen({ date, onNavigate }: AICoachScreenProps) {
     kryoApi
       .getAiSettings()
       .then(s => {
-        setAiName(s.name || 'AI Coach');
-        setAiStyle(s.style === 'Goggins' ? 'Goggins' : 'Default');
-        setAiMemory(s.memory || '');
-        setLearnFromChats(s.learnFromChats);
-        setGogginsTheme(s.gogginsTheme ?? true);
+        const next: CachedAiSettings = {
+          name: s.name || 'AI Coach',
+          style: s.style === 'Goggins' ? 'Goggins' : 'Default',
+          memory: s.memory || '',
+          learnFromChats: s.learnFromChats,
+          gogginsTheme: s.gogginsTheme ?? true
+        };
+        setAiName(next.name);
+        setAiStyle(next.style);
+        setAiMemory(next.memory);
+        setLearnFromChats(next.learnFromChats);
+        setGogginsTheme(next.gogginsTheme);
+        writeCachedAiSettings(next);
       })
       .catch(() => {});
   }, []);
@@ -94,6 +137,13 @@ export function AICoachScreen({ date, onNavigate }: AICoachScreenProps) {
       setAiMemory(updated.memory);
       setLearnFromChats(updated.learnFromChats);
       setGogginsTheme(updated.gogginsTheme);
+      writeCachedAiSettings({
+        name: updated.name,
+        style: updated.style,
+        memory: updated.memory,
+        learnFromChats: updated.learnFromChats,
+        gogginsTheme: updated.gogginsTheme
+      });
       setSettingsSaved(true);
       setTimeout(() => {
         setSettingsSaved(false);
@@ -118,18 +168,18 @@ export function AICoachScreen({ date, onNavigate }: AICoachScreenProps) {
 
   return (
     <div
-      className={`fixed inset-0 z-50 flex items-center justify-center px-3.5 py-3 backdrop-blur-md transition-colors duration-300 ${
-        isAggressive ? 'bg-black/55' : 'bg-obsidian/25'
+      className={`fixed inset-0 z-50 flex items-center justify-center px-3.5 py-3 transition-colors duration-300 ${
+        isAggressive ? 'bg-black/82 backdrop-blur-lg' : 'bg-obsidian/25 backdrop-blur-md'
       }`}
       onClick={() => onNavigate('dashboard')}
     >
       {/* Floating iOS Liquid Glass Chat Bubble */}
       <div
         onClick={e => e.stopPropagation()}
-        className={`ios-fade-up w-full max-w-[404px] h-[86dvh] max-h-[760px] rounded-[34px] backdrop-blur-2xl flex flex-col overflow-hidden transition-all duration-300 ${
+        className={`ai-bubble-pop w-full max-w-[404px] h-[86dvh] max-h-[760px] rounded-[34px] backdrop-blur-2xl flex flex-col overflow-hidden transition-colors duration-300 ${
           isAggressive
-            ? 'bg-[#0e1015]/92 border border-rose-500/35 shadow-[0_28px_70px_-14px_rgba(225,29,72,0.45),inset_0_1px_0_rgba(255,255,255,0.08)]'
-            : 'bg-white/85 border border-white/80 shadow-[0_28px_70px_-18px_rgba(15,23,42,0.35),inset_0_1px_0_rgba(255,255,255,0.9)]'
+            ? 'bg-[#0b0d12]/97 border border-rose-500/40 shadow-[0_28px_70px_-14px_rgba(225,29,72,0.5),inset_0_1px_0_rgba(255,255,255,0.08)]'
+            : 'bg-white/88 border border-white/85 shadow-[0_28px_70px_-18px_rgba(15,23,42,0.35),inset_0_1px_0_rgba(255,255,255,0.9)]'
         }`}
       >
         {/* Minimal Frosted Header */}

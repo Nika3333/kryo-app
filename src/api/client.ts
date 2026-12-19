@@ -109,6 +109,18 @@ export const kryoApi = {
     });
   },
 
+  updateMeal(
+    id: string,
+    payload: { name?: string; grams?: number; kcal?: number; p?: number; c?: number; f?: number; logDate?: string },
+    date?: string
+  ) {
+    const qs = date ? `?date=${encodeURIComponent(date)}` : '';
+    return request<DailyLogsResponse>(`/v1/logs/daily/${encodeURIComponent(id)}${qs}`, {
+      method: 'PUT',
+      body: JSON.stringify(payload)
+    });
+  },
+
   deleteMeal(id: string, date?: string) {
     const qs = date ? `?date=${encodeURIComponent(date)}` : '';
     return request<DailyLogsResponse>(`/v1/logs/daily/${encodeURIComponent(id)}${qs}`, {

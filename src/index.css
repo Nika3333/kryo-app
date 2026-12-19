@@ -138,6 +138,37 @@ body,
   animation: iosFadeUp 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
+@keyframes aiBubblePop {
+  0% {
+    opacity: 0;
+    transform: translate(18px, -18px) scale(0.18);
+  }
+  100% {
+    opacity: 1;
+    transform: translate(0, 0) scale(1);
+  }
+}
+
+.ai-bubble-pop {
+  transform-origin: 86% 14%;
+  animation: aiBubblePop 0.3s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@keyframes editPageEnter {
+  0% {
+    opacity: 0;
+    transform: translateX(18px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+.edit-page-enter {
+  animation: editPageEnter 0.24s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
 @keyframes softPulse {
   0%, 100% {
     opacity: 0.65;

@@ -180,6 +180,21 @@ export default function App() {
     }
   };
 
+  const handleUpdateMeal = async (
+    id: string,
+    payload: { name: string; grams: number; kcal: number; p: number; c: number; f: number },
+    date?: string
+  ) => {
+    try {
+      const updated = await kryoApi.updateMeal(id, payload, date || selectedDate);
+      setDaily(updated);
+      refreshWeekStrip();
+      showToast('Updated meal');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Failed to update meal');
+    }
+  };
+
   const handleDeleteMeal = async (id: string) => {
     try {
       const updated = await kryoApi.deleteMeal(id, selectedDate);
@@ -369,6 +384,7 @@ export default function App() {
                 weekDays={weekDays}
                 onNavigate={setCurrentScreen}
                 onQuickLogFood={f => handleQuickLogFood(f, 1)}
+                onUpdateMeal={handleUpdateMeal}
                 onDeleteMeal={handleDeleteMeal}
                 onSelectDate={handleSelectDate}
               />
@@ -406,6 +422,7 @@ export default function App() {
             {currentScreen === 'analytics' && (
               <StatisticsScreen
                 profile={profile}
+                weekDays={weekDays}
                 onApplyCheckInSuccess={() => refreshData(selectedDate)}
                 onProfileUpdated={setProfile}
                 onToast={showToast}
