@@ -4,23 +4,23 @@ export default {
   theme: {
     extend: {
       fontFamily: {
-        sans: ['Inter', 'system-ui', 'sans-serif'],
+        sans: ['"Plus Jakarta Sans"', 'system-ui', 'sans-serif'],
         mono: ['JetBrains Mono', 'monospace']
       },
       colors: {
         obsidian: {
-          DEFAULT: '#090D16',
-          elevated: '#111827',
-          slate: '#0F172A'
+          DEFAULT: '#141824',
+          elevated: '#1E2433',
+          slate: '#1A2236'
         },
         paper: '#FFFFFF',
-        frost: '#F4F7FA',
+        frost: '#F6F7FB',
         cobalt: {
-          DEFAULT: '#1D63FF',
-          deep: '#154AD6',
-          ice: '#00C2FF',
-          tint: '#E8F1FF',
-          soft: '#F0F6FF'
+          DEFAULT: '#2563EB',
+          deep: '#1D4ED8',
+          ice: '#38BDF8',
+          tint: '#EBF3FF',
+          soft: '#F3F8FF'
         }
       }
     }

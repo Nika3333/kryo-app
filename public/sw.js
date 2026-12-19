@@ -1,4 +1,4 @@
-const CACHE_NAME = 'kryo-shell-v6';
+const CACHE_NAME = 'kryo-shell-v7';
 const APP_SHELL = [
   '/',
   '/manifest.webmanifest',
@@ -36,21 +36,23 @@ self.addEventListener('fetch', event => {
     return;
   }
 
-  // Navigation requests: network-first, fall back to cached app shell
-  if (request.mode === 'navigate') {
+  // Always network-first for HTML navigations & manifest so updates arrive immediately
+  if (request.mode === 'navigate' || url.pathname === '/manifest.webmanifest') {
     event.respondWith(
-      fetch(request)
+      fetch(request, { cache: 'no-store' })
         .then(response => {
-          const copy = response.clone();
-          caches.open(CACHE_NAME).then(cache => cache.put('/', copy));
+          if (response.ok) {
+            const copy = response.clone();
+            caches.open(CACHE_NAME).then(cache => cache.put(request.mode === 'navigate' ? '/' : request, copy));
+          }
           return response;
         })
-        .catch(() => caches.match('/'))
+        .catch(() => caches.match(request.mode === 'navigate' ? '/' : request))
     );
     return;
   }
 
-  // Static assets: cache-first, then network and update cache
+  // Hashed static assets: cache-first with network fallback
   event.respondWith(
     caches.match(request).then(cached => {
       if (cached) return cached;
