@@ -229,47 +229,47 @@ export function ProfileScreen({ profile, onProfileUpdated, onToast }: ProfileScr
               <strong className="text-orange-700">{draft.targetKcal.toLocaleString()}</strong>
             )}
           </div>
-          <div className="p-3 rounded-2xl bg-violet-50 flex justify-between items-center gap-2">
-            <span className="text-violet-600 font-medium">Protein</span>
+          <div className="p-3 rounded-2xl bg-cyan-50 flex justify-between items-center gap-2">
+            <span className="text-cyan-600 font-medium">Protein</span>
             {editing ? (
               <input
                 type="number"
                 value={draft.targetProtein}
                 onChange={e => setDraft({ ...draft, targetProtein: Number(e.target.value) })}
-                className="w-14 text-right px-2 py-0.5 rounded-lg bg-white font-bold text-violet-700"
+                className="w-14 text-right px-2 py-0.5 rounded-lg bg-white font-bold text-cyan-700"
               />
             ) : (
-              <strong className="text-violet-700">
+              <strong className="text-cyan-700">
                 {draft.targetProtein}g · {pPct}%
               </strong>
             )}
           </div>
-          <div className="p-3 rounded-2xl bg-amber-50 flex justify-between items-center gap-2">
-            <span className="text-amber-600 font-medium">Carbs</span>
+          <div className="p-3 rounded-2xl bg-yellow-50 flex justify-between items-center gap-2">
+            <span className="text-yellow-600 font-medium">Carbs</span>
             {editing ? (
               <input
                 type="number"
                 value={draft.targetCarbs}
                 onChange={e => setDraft({ ...draft, targetCarbs: Number(e.target.value) })}
-                className="w-14 text-right px-2 py-0.5 rounded-lg bg-white font-bold text-amber-700"
+                className="w-14 text-right px-2 py-0.5 rounded-lg bg-white font-bold text-yellow-700"
               />
             ) : (
-              <strong className="text-amber-700">
+              <strong className="text-yellow-700">
                 {draft.targetCarbs}g · {cPct}%
               </strong>
             )}
           </div>
-          <div className="p-3 rounded-2xl bg-emerald-50 flex justify-between items-center gap-2">
-            <span className="text-emerald-600 font-medium">Fat</span>
+          <div className="p-3 rounded-2xl bg-orange-50 flex justify-between items-center gap-2">
+            <span className="text-orange-600 font-medium">Fat</span>
             {editing ? (
               <input
                 type="number"
                 value={draft.targetFat}
                 onChange={e => setDraft({ ...draft, targetFat: Number(e.target.value) })}
-                className="w-14 text-right px-2 py-0.5 rounded-lg bg-white font-bold text-emerald-700"
+                className="w-14 text-right px-2 py-0.5 rounded-lg bg-white font-bold text-orange-700"
               />
             ) : (
-              <strong className="text-emerald-700">
+              <strong className="text-orange-700">
                 {draft.targetFat}g · {fPct}%
               </strong>
             )}

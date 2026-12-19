@@ -5,10 +5,10 @@ interface FoodBadgeProps {
 }
 
 const ART_STYLES: Record<string, string> = {
-  'ph-fork-knife': 'bg-violet-50 text-violet-600',
+  'ph-fork-knife': 'bg-cyan-50 text-cyan-600',
   'ph-fish': 'bg-sky-50 text-sky-600',
-  'ph-avocado': 'bg-emerald-50 text-emerald-600',
-  'ph-grains': 'bg-amber-50 text-amber-500',
+  'ph-avocado': 'bg-orange-50 text-orange-500',
+  'ph-grains': 'bg-yellow-50 text-yellow-600',
   'ph-bowl-food': 'bg-orange-50 text-orange-500',
   'ph-egg-crack': 'bg-yellow-50 text-amber-600',
   'ph-ice-cream': 'bg-indigo-50 text-indigo-500',

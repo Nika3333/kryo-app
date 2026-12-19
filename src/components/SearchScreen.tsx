@@ -147,21 +147,21 @@ export function SearchScreen({ onLogFood, onToast }: SearchScreenProps) {
                 placeholder="Prot (g)"
                 value={newFood.p}
                 onChange={e => setNewFood({ ...newFood, p: e.target.value })}
-                className="px-2 py-2.5 rounded-2xl bg-violet-50 text-xs tabular-nums text-violet-700 font-semibold text-center focus:outline-none"
+                className="px-2 py-2.5 rounded-2xl bg-cyan-50 text-xs tabular-nums text-cyan-700 font-semibold text-center focus:outline-none"
               />
               <input
                 type="number"
                 placeholder="Carb (g)"
                 value={newFood.c}
                 onChange={e => setNewFood({ ...newFood, c: e.target.value })}
-                className="px-2 py-2.5 rounded-2xl bg-amber-50 text-xs tabular-nums text-amber-700 font-semibold text-center focus:outline-none"
+                className="px-2 py-2.5 rounded-2xl bg-yellow-50 text-xs tabular-nums text-yellow-700 font-semibold text-center focus:outline-none"
               />
               <input
                 type="number"
                 placeholder="Fat (g)"
                 value={newFood.f}
                 onChange={e => setNewFood({ ...newFood, f: e.target.value })}
-                className="px-2 py-2.5 rounded-2xl bg-emerald-50 text-xs tabular-nums text-emerald-700 font-semibold text-center focus:outline-none"
+                className="px-2 py-2.5 rounded-2xl bg-orange-50 text-xs tabular-nums text-orange-700 font-semibold text-center focus:outline-none"
               />
             </div>
             <button
@@ -236,13 +236,13 @@ export function SearchScreen({ onLogFood, onToast }: SearchScreenProps) {
                   </div>
                   <div className="flex items-center gap-1.5 text-[10px] tabular-nums flex-wrap">
                     <span className="text-slate-400 font-medium">{food.serving}</span>
-                    <span className="px-1.5 py-0.5 rounded-md bg-violet-50 text-violet-600 font-semibold leading-none">
+                    <span className="px-1.5 py-0.5 rounded-md bg-cyan-50 text-cyan-600 font-semibold leading-none">
                       {food.p}g P
                     </span>
-                    <span className="px-1.5 py-0.5 rounded-md bg-amber-50 text-amber-600 font-semibold leading-none">
+                    <span className="px-1.5 py-0.5 rounded-md bg-yellow-50 text-yellow-600 font-semibold leading-none">
                       {food.c}g C
                     </span>
-                    <span className="px-1.5 py-0.5 rounded-md bg-emerald-50 text-emerald-600 font-semibold leading-none">
+                    <span className="px-1.5 py-0.5 rounded-md bg-orange-50 text-orange-600 font-semibold leading-none">
                       {food.f}g F
                     </span>
                   </div>

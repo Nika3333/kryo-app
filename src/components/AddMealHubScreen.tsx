@@ -143,7 +143,7 @@ export function AddMealHubScreen({ onNavigate, onQuickLogFood }: AddMealHubScree
                   <div className="text-[13px] font-bold text-obsidian truncate">{food.name}</div>
                   <div className="flex items-center gap-1.5 text-[11px] tabular-nums mt-0.5">
                     <span className="font-semibold text-slate-600">{food.kcal} kcal</span>
-                    <span className="px-1.5 py-0.5 rounded-md bg-violet-50 text-violet-600 font-semibold text-[10px] leading-none">
+                    <span className="px-1.5 py-0.5 rounded-md bg-cyan-50 text-cyan-600 font-semibold text-[10px] leading-none">
                       {food.p}g protein
                     </span>
                   </div>

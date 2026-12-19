@@ -199,7 +199,7 @@ export function AIPhotoScreen({ onNavigate, onLogVisionMeal }: AIPhotoScreenProp
                       </div>
                       <div className="flex items-center gap-1.5 mt-1 text-[11px] tabular-nums">
                         <span className="font-bold text-obsidian">{itemKcal} kcal</span>
-                        <span className="px-1.5 py-0.5 rounded-md bg-violet-50 text-violet-600 font-semibold text-[10px] leading-none">
+                        <span className="px-1.5 py-0.5 rounded-md bg-cyan-50 text-cyan-600 font-semibold text-[10px] leading-none">
                           {itemP}g protein
                         </span>
                       </div>
