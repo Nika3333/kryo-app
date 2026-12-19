@@ -7,6 +7,12 @@
   -webkit-tap-highlight-color: transparent;
 }
 
+/* Hide browser-native password reveal/clear icons (Edge) so custom Eye toggle never doubles */
+input[type='password']::-ms-reveal,
+input[type='password']::-ms-clear {
+  display: none;
+}
+
 html,
 body,
 #root {
