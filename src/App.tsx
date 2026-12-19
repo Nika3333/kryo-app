@@ -322,10 +322,11 @@ export default function App() {
                 onNavigate={setCurrentScreen}
               />
             )}
+            <div className="h-24 shrink-0" aria-hidden="true" />
           </div>
 
-          {/* 5-Tab Bottom Navigation Bar */}
-          <nav className="bg-white border-t-[1.5px] border-slate-200 px-3 pt-2 pb-[max(0.75rem,env(safe-area-inset-bottom))] shrink-0 z-20">
+          {/* Floating Translucent 5-Tab Bottom Navigation Bar */}
+          <nav className="absolute bottom-[max(0.75rem,env(safe-area-inset-bottom))] left-3 right-3 rounded-[28px] bg-white/75 backdrop-blur-xl border border-white/70 shadow-[0_10px_35px_-10px_rgba(9,13,22,0.22)] px-2 pt-1.5 pb-1.5 z-30">
             <div className="grid grid-cols-5 items-center">
               <button
                 onClick={() => setCurrentScreen('dashboard')}
@@ -397,7 +398,7 @@ export default function App() {
 
           {/* Synced Toast Notification */}
           <div
-            className={`pointer-events-none transition-all duration-200 absolute bottom-24 left-4 right-4 z-50 bg-obsidian text-white px-4 py-3.5 rounded-2xl shadow-xl border border-white/10 flex items-center justify-between text-xs font-semibold ${
+            className={`pointer-events-none transition-all duration-200 absolute bottom-[calc(5.5rem+env(safe-area-inset-bottom))] left-4 right-4 z-50 bg-obsidian text-white px-4 py-3.5 rounded-2xl shadow-xl border border-white/10 flex items-center justify-between text-xs font-semibold ${
               toastMsg ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-2'
             }`}
           >
