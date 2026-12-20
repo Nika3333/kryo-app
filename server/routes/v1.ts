@@ -1889,30 +1889,124 @@ export function createV1Router(db: DbAdapter): Router {
     'Other'
   ]);
 
+  const isAdminEmail = (email?: string | null): boolean => {
+    const adminEnv = (process.env.ADMIN_EMAIL || '').trim().toLowerCase();
+    return Boolean(adminEnv && email && email.trim().toLowerCase() === adminEnv);
+  };
+
   router.get('/support/tickets', async (_req, res, next) => {
     try {
       const userId = String(res.locals.userId);
+      const me = await db.queryOne<{ email: string | null }>(
+        'SELECT email FROM users WHERE id = $1',
+        [userId]
+      );
       const rows = await db.query<{
         id: string;
         category: string;
         message: string;
         app_version: string | null;
         status: string;
+        admin_reply: string | null;
+        replied_at: string | null;
         created_at: string;
       }>(
-        'SELECT id, category, message, app_version, status, created_at FROM support_tickets WHERE user_id = $1 ORDER BY created_at DESC LIMIT 30',
+        'SELECT id, category, message, app_version, status, admin_reply, replied_at, created_at FROM support_tickets WHERE user_id = $1 ORDER BY created_at DESC LIMIT 30',
         [userId]
       );
       res.json({
+        isAdmin: isAdminEmail(me?.email),
         items: rows.map(r => ({
           id: r.id,
           category: r.category,
           message: r.message,
           appVersion: r.app_version || '',
           status: r.status || 'open',
+          adminReply: r.admin_reply || null,
+          repliedAt: r.replied_at || null,
           createdAt: r.created_at
         }))
       });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  // Admin-only: list all support tickets across users
+  router.get('/support/admin/tickets', async (_req, res, next) => {
+    try {
+      const userId = String(res.locals.userId);
+      const me = await db.queryOne<{ email: string | null }>(
+        'SELECT email FROM users WHERE id = $1',
+        [userId]
+      );
+      if (!isAdminEmail(me?.email)) {
+        res.status(403).json({ error: 'Admin access required' });
+        return;
+      }
+      const rows = await db.query<{
+        id: string;
+        user_name: string | null;
+        user_email: string | null;
+        category: string;
+        message: string;
+        app_version: string | null;
+        device_info: string | null;
+        status: string;
+        admin_reply: string | null;
+        replied_at: string | null;
+        created_at: string;
+      }>(
+        'SELECT id, user_name, user_email, category, message, app_version, device_info, status, admin_reply, replied_at, created_at FROM support_tickets ORDER BY created_at DESC LIMIT 100'
+      );
+      res.json({
+        items: rows.map(r => ({
+          id: r.id,
+          userName: r.user_name || 'User',
+          userEmail: r.user_email || '',
+          category: r.category,
+          message: r.message,
+          appVersion: r.app_version || '',
+          deviceInfo: r.device_info || '',
+          status: r.status || 'open',
+          adminReply: r.admin_reply || null,
+          repliedAt: r.replied_at || null,
+          createdAt: r.created_at
+        }))
+      });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  // Admin-only: reply to a support ticket & update status
+  router.put('/support/admin/tickets/:id', async (req, res, next) => {
+    try {
+      const userId = String(res.locals.userId);
+      const me = await db.queryOne<{ email: string | null }>(
+        'SELECT email FROM users WHERE id = $1',
+        [userId]
+      );
+      if (!isAdminEmail(me?.email)) {
+        res.status(403).json({ error: 'Admin access required' });
+        return;
+      }
+      const id = sanitizeText(req.params.id, 60);
+      const reply = sanitizeText(req.body?.reply, 1500);
+      const rawStatus = sanitizeText(req.body?.status, 20).toLowerCase();
+      const status =
+        rawStatus === 'resolved' || rawStatus === 'open' || rawStatus === 'answered'
+          ? rawStatus
+          : reply
+            ? 'answered'
+            : 'open';
+      const repliedAt = reply ? new Date().toISOString() : null;
+
+      await db.execute(
+        'UPDATE support_tickets SET admin_reply = $1, replied_at = $2, status = $3 WHERE id = $4',
+        [reply || null, repliedAt, status, id]
+      );
+      res.json({ ok: true, id, status, adminReply: reply || null, repliedAt });
     } catch (err) {
       next(err);
     }
@@ -1960,6 +2054,31 @@ export function createV1Router(db: DbAdapter): Router {
       // Safe server log for admin visibility in Render Logs (no secrets)
       console.log(`[Support] new ticket id=${id} category="${category}" version=${appVersion || 'n/a'}`);
 
+      // Optional instant Discord webhook ping (never logs webhook URL)
+      const webhookUrl = (process.env.SUPPORT_DISCORD_WEBHOOK || '').trim();
+      if (webhookUrl && webhookUrl.startsWith('https://discord.com/api/webhooks/')) {
+        fetch(webhookUrl, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          signal: AbortSignal.timeout(5000),
+          body: JSON.stringify({
+            embeds: [
+              {
+                title: `New Support Ticket: ${category}`,
+                description: message.slice(0, 1200),
+                color: 0x2563eb,
+                fields: [
+                  { name: 'User', value: `${user?.name || 'User'} (${user?.email || 'no email'})`, inline: true },
+                  { name: 'Version', value: appVersion ? `v${appVersion}` : 'n/a', inline: true }
+                ],
+                footer: { text: `Ticket ${id}` },
+                timestamp: createdAt
+              }
+            ]
+          })
+        }).catch(() => {});
+      }
+
       res.status(201).json({
         item: {
           id,
@@ -1967,6 +2086,8 @@ export function createV1Router(db: DbAdapter): Router {
           message,
           appVersion,
           status: 'open',
+          adminReply: null,
+          repliedAt: null,
           createdAt
         }
       });

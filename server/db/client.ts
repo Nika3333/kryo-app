@@ -251,6 +251,8 @@ async function initSchema(db: DbAdapter): Promise<void> {
     'ALTER TABLE users ADD COLUMN email TEXT',
     'ALTER TABLE users ADD COLUMN password_hash TEXT',
     'ALTER TABLE users ADD COLUMN birth_date TEXT',
+    'ALTER TABLE support_tickets ADD COLUMN admin_reply TEXT',
+    'ALTER TABLE support_tickets ADD COLUMN replied_at TEXT',
     'ALTER TABLE users ADD COLUMN onboarding_done INTEGER NOT NULL DEFAULT 0',
     'ALTER TABLE users ADD COLUMN ai_name TEXT',
     'ALTER TABLE users ADD COLUMN ai_style TEXT',

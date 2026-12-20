@@ -343,15 +343,49 @@ export const kryoApi = {
 
   getSupportTickets() {
     return request<{
+      isAdmin: boolean;
       items: Array<{
         id: string;
         category: string;
         message: string;
         appVersion: string;
         status: string;
+        adminReply: string | null;
+        repliedAt: string | null;
         createdAt: string;
       }>;
     }>('/v1/support/tickets');
+  },
+
+  getAdminSupportTickets() {
+    return request<{
+      items: Array<{
+        id: string;
+        userName: string;
+        userEmail: string;
+        category: string;
+        message: string;
+        appVersion: string;
+        deviceInfo: string;
+        status: string;
+        adminReply: string | null;
+        repliedAt: string | null;
+        createdAt: string;
+      }>;
+    }>('/v1/support/admin/tickets');
+  },
+
+  replyAdminSupportTicket(id: string, payload: { reply: string; status: 'open' | 'answered' | 'resolved' }) {
+    return request<{
+      ok: boolean;
+      id: string;
+      status: string;
+      adminReply: string | null;
+      repliedAt: string | null;
+    }>(`/v1/support/admin/tickets/${encodeURIComponent(id)}`, {
+      method: 'PUT',
+      body: JSON.stringify(payload)
+    });
   },
 
   submitSupportTicket(payload: {
@@ -367,6 +401,8 @@ export const kryoApi = {
         message: string;
         appVersion: string;
         status: string;
+        adminReply: string | null;
+        repliedAt: string | null;
         createdAt: string;
       };
     }>('/v1/support/tickets', {

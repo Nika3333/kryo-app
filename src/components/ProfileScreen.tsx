@@ -128,9 +128,30 @@ export function ProfileScreen({
       message: string;
       appVersion: string;
       status: string;
+      adminReply: string | null;
+      repliedAt: string | null;
       createdAt: string;
     }>
   >([]);
+  const [isAdmin, setIsAdmin] = useState(false);
+  const [supportTab, setSupportTab] = useState<'report' | 'admin'>('report');
+  const [adminTickets, setAdminTickets] = useState<
+    Array<{
+      id: string;
+      userName: string;
+      userEmail: string;
+      category: string;
+      message: string;
+      appVersion: string;
+      deviceInfo: string;
+      status: string;
+      adminReply: string | null;
+      repliedAt: string | null;
+      createdAt: string;
+    }>
+  >([]);
+  const [replyDrafts, setReplyDrafts] = useState<Record<string, string>>({});
+  const [replyingId, setReplyingId] = useState<string | null>(null);
   const [cropZoom, setCropZoom] = useState(1);
   const [cropOffset, setCropOffset] = useState({ x: 0, y: 0 });
   const [savingCrop, setSavingCrop] = useState(false);
@@ -382,10 +403,52 @@ export function ProfileScreen({
 
   function openSupport() {
     setSupportOpen(true);
+    setSupportTab('report');
     kryoApi
       .getSupportTickets()
-      .then(res => setSupportTickets(res.items || []))
+      .then(res => {
+        setSupportTickets(res.items || []);
+        setIsAdmin(Boolean(res.isAdmin));
+        if (res.isAdmin) {
+          kryoApi
+            .getAdminSupportTickets()
+            .then(a => setAdminTickets(a.items || []))
+            .catch(() => {});
+        }
+      })
       .catch(() => {});
+  }
+
+  async function handleAdminReply(ticketId: string, status: 'answered' | 'resolved') {
+    const reply = (replyDrafts[ticketId] || '').trim();
+    if (!reply && status === 'answered') {
+      onToast('Write a reply first');
+      return;
+    }
+    setReplyingId(ticketId);
+    try {
+      const res = await kryoApi.replyAdminSupportTicket(ticketId, { reply, status });
+      setAdminTickets(prev =>
+        prev.map(t =>
+          t.id === ticketId
+            ? { ...t, adminReply: res.adminReply, repliedAt: res.repliedAt, status: res.status }
+            : t
+        )
+      );
+      setSupportTickets(prev =>
+        prev.map(t =>
+          t.id === ticketId
+            ? { ...t, adminReply: res.adminReply, repliedAt: res.repliedAt, status: res.status }
+            : t
+        )
+      );
+      setReplyDrafts(prev => ({ ...prev, [ticketId]: '' }));
+      onToast(status === 'resolved' ? 'Marked resolved' : 'Reply sent');
+    } catch {
+      onToast('Could not send reply');
+    } finally {
+      setReplyingId(null);
+    }
   }
 
   async function handleSubmitSupport(e: React.FormEvent) {
@@ -432,6 +495,109 @@ export function ProfileScreen({
           <div className="w-16" />
         </div>
 
+        {isAdmin && (
+          <div className="grid grid-cols-2 gap-1 p-1 rounded-full bg-white shadow-xs">
+            <button
+              type="button"
+              onClick={() => setSupportTab('report')}
+              className={`py-2 rounded-full text-xs font-bold transition ${
+                supportTab === 'report' ? 'bg-cobalt text-white shadow-xs' : 'text-slate-500'
+              }`}
+            >
+              My Reports
+            </button>
+            <button
+              type="button"
+              onClick={() => setSupportTab('admin')}
+              className={`py-2 rounded-full text-xs font-bold transition ${
+                supportTab === 'admin' ? 'bg-cobalt text-white shadow-xs' : 'text-slate-500'
+              }`}
+            >
+              Admin Inbox ({adminTickets.filter(t => t.status === 'open').length})
+            </button>
+          </div>
+        )}
+
+        {supportTab === 'admin' && isAdmin ? (
+          <div className="space-y-3">
+            {adminTickets.length === 0 ? (
+              <div className="segment-card p-6 text-center text-xs text-slate-400">
+                No support tickets yet.
+              </div>
+            ) : (
+              adminTickets.map(t => (
+                <div key={t.id} className="segment-card p-4 space-y-2.5">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="text-xs font-extrabold text-obsidian truncate">
+                        {t.userName}{' '}
+                        <span className="font-medium text-slate-400">
+                          {t.userEmail ? `· ${t.userEmail}` : ''}
+                        </span>
+                      </div>
+                      <div className="text-[10.5px] font-semibold text-cobalt mt-0.5">
+                        {t.category}
+                        {t.appVersion ? ` · v${t.appVersion}` : ''}
+                      </div>
+                    </div>
+                    <span
+                      className={`px-2 py-0.5 rounded-full text-[10px] font-bold capitalize shrink-0 ${
+                        t.status === 'resolved'
+                          ? 'bg-emerald-50 text-emerald-600'
+                          : t.status === 'answered'
+                            ? 'bg-cobalt-soft text-cobalt'
+                            : 'bg-amber-50 text-amber-700'
+                      }`}
+                    >
+                      {t.status}
+                    </span>
+                  </div>
+
+                  <p className="text-xs text-slate-600 leading-relaxed whitespace-pre-line">
+                    {t.message}
+                  </p>
+
+                  {t.adminReply && (
+                    <div className="p-2.5 rounded-xl bg-cobalt-soft/80 text-xs text-obsidian">
+                      <div className="text-[10px] font-bold text-cobalt mb-0.5">Your Reply</div>
+                      {t.adminReply}
+                    </div>
+                  )}
+
+                  <textarea
+                    rows={2}
+                    value={replyDrafts[t.id] ?? ''}
+                    onChange={e =>
+                      setReplyDrafts(prev => ({ ...prev, [t.id]: e.target.value }))
+                    }
+                    placeholder="Write a reply..."
+                    className="w-full p-2.5 rounded-xl bg-frost text-xs font-medium text-obsidian placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-cobalt/25 resize-none"
+                  />
+
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      disabled={replyingId === t.id}
+                      onClick={() => handleAdminReply(t.id, 'resolved')}
+                      className="py-2 rounded-full bg-frost text-slate-600 text-xs font-bold active:scale-95 transition disabled:opacity-50"
+                    >
+                      Mark Resolved
+                    </button>
+                    <button
+                      type="button"
+                      disabled={replyingId === t.id}
+                      onClick={() => handleAdminReply(t.id, 'answered')}
+                      className="py-2 rounded-full bg-cobalt text-white text-xs font-bold active:scale-95 transition disabled:opacity-50"
+                    >
+                      {replyingId === t.id ? 'Sending...' : 'Send Reply'}
+                    </button>
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
+        ) : (
+        <>
         <form onSubmit={handleSubmitSupport} className="segment-card p-4 space-y-3.5">
           <div className="space-y-1.5">
             <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400 px-1">
@@ -489,13 +655,27 @@ export function ProfileScreen({
                 <div key={t.id} className="segment-card p-3.5 space-y-1.5">
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-xs font-extrabold text-obsidian">{t.category}</span>
-                    <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-600 text-[10px] font-bold capitalize">
+                    <span
+                      className={`px-2 py-0.5 rounded-full text-[10px] font-bold capitalize ${
+                        t.status === 'resolved'
+                          ? 'bg-emerald-50 text-emerald-600'
+                          : t.status === 'answered'
+                            ? 'bg-cobalt-soft text-cobalt'
+                            : 'bg-amber-50 text-amber-700'
+                      }`}
+                    >
                       {t.status}
                     </span>
                   </div>
                   <p className="text-xs text-slate-600 leading-relaxed whitespace-pre-line">
                     {t.message}
                   </p>
+                  {t.adminReply && (
+                    <div className="p-2.5 rounded-xl bg-cobalt-soft/80 text-xs text-obsidian space-y-0.5">
+                      <div className="text-[10px] font-bold text-cobalt">Support Reply</div>
+                      <p className="leading-relaxed whitespace-pre-line">{t.adminReply}</p>
+                    </div>
+                  )}
                   <div className="text-[10px] text-slate-400 tabular-nums">
                     {new Date(t.createdAt).toLocaleString()}
                     {t.appVersion ? ` · v${t.appVersion}` : ''}
@@ -504,6 +684,8 @@ export function ProfileScreen({
               ))}
             </div>
           </div>
+        )}
+        </>
         )}
       </div>
     );
