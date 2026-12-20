@@ -70,8 +70,8 @@ export function HomeScreen({
   onQuickLogFood,
   onUpdateMeal,
   onDeleteMeal,
-  onSelectDate: _onSelectDate,
-  onOpenAddForDate
+  onSelectDate,
+  onOpenAddForDate: _onOpenAddForDate
 }: HomeScreenProps) {
   const { targets, totals, remaining, meals, recommended, date } = daily;
   const [bubbleDay, setBubbleDay] = useState<DailyLogsResponse | null>(null);
@@ -213,21 +213,9 @@ export function HomeScreen({
 
   const titleLabel = formatDateLabel(date);
 
-  const handleDayPress = async (dayDate: string) => {
-    if (dayDate === date) {
-      setBubbleDay(daily);
-      return;
-    }
-    if (loadingBubble) return;
-    setLoadingBubble(true);
-    try {
-      const res = await kryoApi.getDailyLogs(dayDate);
-      setBubbleDay(res);
-    } catch {
-      // Do not flash empty modal on network error
-    } finally {
-      setLoadingBubble(false);
-    }
+  const handleDayPress = (dayDate: string) => {
+    setBubbleDay(null);
+    onSelectDate(dayDate);
   };
 
   const startEditMeal = (meal: MealLog, targetDate: string = date) => {
@@ -486,7 +474,9 @@ export function HomeScreen({
       {/* Compact Macros Today Card */}
       <div className="ios-fade-up segment-card px-3.5 py-3 space-y-2">
         <div className="flex items-center justify-between">
-          <h3 className="text-xs font-extrabold text-obsidian">Macros Today</h3>
+          <h3 className="text-xs font-extrabold text-obsidian">
+            {isToday ? 'Macros Today' : `Macros · ${titleLabel}`}
+          </h3>
         </div>
         <div className="space-y-2">
           {macroRows.map(m => (
@@ -1192,14 +1182,14 @@ export function HomeScreen({
                 )}
               </div>
 
-              {onOpenAddForDate && (
+              {_onOpenAddForDate && (
                 <div className="px-4 pb-4 pt-1 shrink-0">
                   <button
                     type="button"
                     onClick={() => {
                       const target = bubbleDay.date;
                       setBubbleDay(null);
-                      onOpenAddForDate(target);
+                      _onOpenAddForDate(target);
                     }}
                     className="w-full py-2.5 rounded-full bg-cobalt text-white text-xs font-extrabold flex items-center justify-center gap-1.5 shadow-sm active:scale-95 transition"
                   >
