@@ -241,6 +241,32 @@ export function HomeScreen({
     });
   };
 
+  const handleEditGramsChange = (nextRaw: string) => {
+    if (!editingMeal) return;
+    const baseGrams = Number(editingMeal.grams);
+    const nextGrams = Number(nextRaw);
+    if (
+      nextRaw.trim() === '' ||
+      !Number.isFinite(nextGrams) ||
+      nextGrams < 0 ||
+      !Number.isFinite(baseGrams) ||
+      baseGrams <= 0
+    ) {
+      setEditDraft(prev => ({ ...prev, grams: nextRaw }));
+      return;
+    }
+    const factor = nextGrams / baseGrams;
+    const round1 = (n: number) => String(Math.round(n * 10) / 10);
+    setEditDraft(prev => ({
+      ...prev,
+      grams: nextRaw,
+      kcal: String(Math.round(editingMeal.kcal * factor)),
+      p: round1(editingMeal.p * factor),
+      c: round1(editingMeal.c * factor),
+      f: round1(editingMeal.f * factor)
+    }));
+  };
+
   const saveEditMeal = async () => {
     if (!editingMeal) return;
     setSavingEdit(true);
@@ -1201,12 +1227,15 @@ export function HomeScreen({
               </label>
               <div className="grid grid-cols-2 gap-2 tabular-nums">
                 <label className="block space-y-1">
-                  <span className="text-[11px] font-bold text-slate-400 px-1">Grams</span>
+                  <span className="text-[11px] font-bold text-slate-400 px-1">
+                    Grams <span className="font-medium text-cobalt/80">· auto-scales</span>
+                  </span>
                   <input
-                    type="number"
+                    type="text"
+                    inputMode="decimal"
                     value={editDraft.grams}
-                    onChange={e => setEditDraft({ ...editDraft, grams: e.target.value })}
-                    className="w-full px-3 py-2.5 rounded-2xl bg-frost font-bold text-obsidian focus:outline-none"
+                    onChange={e => handleEditGramsChange(e.target.value)}
+                    className="w-full px-3 py-2.5 rounded-2xl bg-frost font-bold text-obsidian focus:outline-none focus:ring-2 focus:ring-cobalt/30"
                   />
                 </label>
                 <label className="block space-y-1">
