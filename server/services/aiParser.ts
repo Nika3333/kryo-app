@@ -508,8 +508,72 @@ Return ONLY a JSON array of objects with these exact keys:
 export async function generateCoachReply(
   userText: string,
   remaining: { kcal: number; protein: number; carbs: number; fat: number },
-  db: DbAdapter
+  db: DbAdapter,
+  options?: {
+    aiName?: string;
+    style?: string;
+    memory?: string;
+    history?: Array<{ role: string; text: string }>;
+  }
 ): Promise<string> {
+  const apiKey = process.env.GEMINI_API_KEY?.trim();
+  if (apiKey) {
+    const model = (process.env.GEMINI_MODEL || 'gemini-2.5-flash').trim();
+    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+    const aiName = options?.aiName?.trim() || 'Nutricio AI';
+    const isGoggins = options?.style === 'Goggins';
+    const memoryLine = options?.memory?.trim()
+      ? `Remember these user preferences/restrictions: ${options.memory.trim()}.`
+      : '';
+
+    const systemPrompt = [
+      `You are ${aiName}, a helpful, concise nutrition and fitness coach inside the Nutricio app.`,
+      isGoggins
+        ? 'Tone: Intense, no-excuses, tough-love David Goggins coaching style. Start or pepper in gritty motivation while still giving practical, accurate nutrition advice. Keep it safe and respectful (no slurs or harmful medical advice).'
+        : 'Tone: Warm, encouraging, practical, and concise (2-4 short sentences max).',
+      `User's live remaining macros for today: ${remaining.kcal} kcal, ${remaining.protein}g protein, ${remaining.carbs}g carbs, ${remaining.fat}g fat.`,
+      memoryLine,
+      'Give direct, actionable meal/nutrition suggestions based on what they have left. Avoid markdown headers or walls of text.'
+    ]
+      .filter(Boolean)
+      .join(' ');
+
+    const contents: Array<{ role: string; parts: Array<{ text: string }> }> = [];
+    for (const msg of (options?.history || []).slice(-10)) {
+      if (!msg.text?.trim()) continue;
+      contents.push({
+        role: msg.role === 'assistant' ? 'model' : 'user',
+        parts: [{ text: msg.text.slice(0, 800) }]
+      });
+    }
+    contents.push({ role: 'user', parts: [{ text: userText.slice(0, 1000) }] });
+
+    try {
+      const res = await fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        signal: AbortSignal.timeout(15000),
+        body: JSON.stringify({
+          systemInstruction: { parts: [{ text: systemPrompt }] },
+          contents,
+          generationConfig: {
+            temperature: isGoggins ? 0.8 : 0.6,
+            maxOutputTokens: 320
+          }
+        })
+      });
+      if (res.ok) {
+        const data = (await res.json()) as {
+          candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+        };
+        const text = data.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
+        if (text) return text;
+      }
+    } catch {
+      // Fall back to local rule-based reply below
+    }
+  }
+
   const lower = userText.toLowerCase();
   const foods = await db.query<{ name: string; kcal: number; protein: number; carbs: number; fiber: number; serving: string }>(
     'SELECT name, kcal, protein, carbs, fiber, serving FROM foods WHERE verified = 1 ORDER BY protein DESC LIMIT 8'

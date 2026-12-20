@@ -1502,10 +1502,11 @@ export function createV1Router(db: DbAdapter): Router {
       const summary = await buildDailySummary(db, userId, date);
 
       const prefs = await db.queryOne<{
+        ai_name: string | null;
         ai_style: string | null;
         ai_memory: string | null;
         ai_learn_from_chats: number | null;
-      }>('SELECT ai_style, ai_memory, ai_learn_from_chats FROM users WHERE id = $1', [userId]);
+      }>('SELECT ai_name, ai_style, ai_memory, ai_learn_from_chats FROM users WHERE id = $1', [userId]);
 
       const learnEnabled =
         prefs?.ai_learn_from_chats === undefined || prefs?.ai_learn_from_chats === null
@@ -1536,9 +1537,20 @@ export function createV1Router(db: DbAdapter): Router {
         [userMsgId, userId, 'user', message, nowUser]
       );
 
-      let replyText = await generateCoachReply(message, summary.remaining, db);
+      const recentHistory = await db.query<{ role: string; text: string }>(
+        'SELECT role, text FROM coach_messages WHERE user_id = $1 ORDER BY created_at DESC, id DESC LIMIT 10',
+        [userId]
+      );
+      recentHistory.reverse();
+
       const style = prefs?.ai_style || 'Default';
-      if (style === 'Goggins') {
+      let replyText = await generateCoachReply(message, summary.remaining, db, {
+        aiName: prefs?.ai_name || 'Nutricio AI',
+        style,
+        memory,
+        history: recentHistory
+      });
+      if (style === 'Goggins' && !process.env.GEMINI_API_KEY?.trim()) {
         replyText = `Stay hard. ${replyText}`;
       }
       if (learnedNote) {
