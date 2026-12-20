@@ -1,3 +1,5 @@
+import { Capacitor } from '@capacitor/core';
+import { StatusBar, Style } from '@capacitor/status-bar';
 import { Bell, Camera, Check, ChevronLeft, ChevronRight, Clock, Eye, EyeOff, LifeBuoy, Lock, LogOut, MessageCircle, Moon, Pencil, Plus, Send, Sparkles, Sun, Trash2, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -610,6 +612,10 @@ export function ProfileScreen({
     const iosMeta = document.querySelector('meta[name="apple-mobile-web-app-status-bar-style"]') as HTMLMetaElement | null;
     if (iosMeta) {
       iosMeta.content = next ? 'black-translucent' : 'default';
+    }
+    if (Capacitor.isNativePlatform()) {
+      StatusBar.setStyle({ style: next ? Style.Dark : Style.Light }).catch(() => {});
+      StatusBar.setBackgroundColor({ color }).catch(() => {});
     }
     onToast(next ? 'Dark mode enabled' : 'Light mode enabled');
   }
