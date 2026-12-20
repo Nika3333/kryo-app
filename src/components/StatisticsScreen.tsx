@@ -216,13 +216,11 @@ export function StatisticsScreen({
       for (let i = 0; i < 4; i++) {
         const slice = last28.slice(i * 7, (i + 1) * 7);
         const loggedDays = slice.filter(d => (d.kcal || 0) > 0);
-        const avgKcal = loggedDays.length
-          ? Math.round(loggedDays.reduce((s, d) => s + (d.kcal || 0), 0) / loggedDays.length)
-          : 0;
+        const sumKcal = Math.round(slice.reduce((s, d) => s + (d.kcal || 0), 0));
         weeks.push({
           date: slice[0]?.date || `wk_${i + 1}`,
           label: `Week ${i + 1}`,
-          kcal: avgKcal,
+          kcal: sumKcal,
           pct: 0,
           mealCount: loggedDays.length
         });
@@ -238,7 +236,11 @@ export function StatisticsScreen({
   }, [graphRange, todayHourly, monthLogs, weekDays]);
 
   const maxSeriesVal = Math.max(
-    graphRange === 'day' ? 500 : profile.targetKcal || 2000,
+    graphRange === 'day'
+      ? 500
+      : graphRange === 'month'
+        ? (profile.targetKcal || 2000) * 7
+        : profile.targetKcal || 2000,
     ...sevenSeries.map(d => d.kcal || 0)
   );
 
@@ -259,7 +261,12 @@ export function StatisticsScreen({
   }));
   const lineTotal7d = lineSeries.reduce((s, d) => s + d.val, 0);
   const lineAvg7d = lineSeries.length ? Math.round(lineTotal7d / lineSeries.length) : 0;
-  const lineTarget = graphRange === 'day' ? 0 : profile.targetKcal || 2000;
+  const lineTarget =
+    graphRange === 'day'
+      ? 0
+      : graphRange === 'month'
+        ? (profile.targetKcal || 2000) * 7
+        : profile.targetKcal || 2000;
   const lineMaxRaw = Math.max(lineTarget, ...lineSeries.map(b => b.val), 100);
   const lineMax = Math.ceil(lineMaxRaw * 1.15);
   const linePoints = lineSeries.map((b, i) => {
@@ -445,25 +452,21 @@ export function StatisticsScreen({
                 <div>
                   <div className="text-[11px] font-semibold text-slate-400">Calories Consumed</div>
                   <div className="text-[22px] font-extrabold text-obsidian tabular-nums">
-                    {compactKcal(
-                      graphRange === 'month'
-                        ? Math.round(
-                            sevenSeries.reduce((s, d) => s + d.kcal, 0) /
-                              Math.max(1, sevenSeries.filter(d => d.kcal > 0).length)
-                          )
-                        : sevenSeries.reduce((s, d) => s + d.kcal, 0)
-                    )}{' '}
+                    {compactKcal(sevenSeries.reduce((s, d) => s + d.kcal, 0))}{' '}
                     <span className="text-xs font-semibold text-slate-400">
                       {graphRange === 'day'
                         ? 'kcal today'
                         : graphRange === 'month'
-                          ? 'avg kcal / day'
+                          ? 'kcal total (4 wks)'
                           : 'kcal (7d)'}
                     </span>
                   </div>
                 </div>
                 <span className="text-[11px] font-bold text-slate-400 tabular-nums">
-                  Goal {(profile.targetKcal || 2000).toLocaleString()}
+                  Goal{' '}
+                  {graphRange === 'month'
+                    ? `${((profile.targetKcal || 2000) * 7).toLocaleString()}/wk`
+                    : (profile.targetKcal || 2000).toLocaleString()}
                 </span>
               </div>
 
@@ -526,6 +529,27 @@ export function StatisticsScreen({
                   <span className="w-2.5 h-2.5 rounded-full bg-orange-400" /> Fat
                 </span>
               </div>
+
+              {graphRange === 'month' && (
+                <div className="pt-2 border-t border-slate-100 space-y-1.5">
+                  {sevenSeries.map(w => (
+                    <div
+                      key={w.date}
+                      className="flex items-center justify-between text-[11px] px-2 py-1.5 rounded-xl bg-frost tabular-nums"
+                    >
+                      <span className="font-bold text-obsidian">
+                        {w.label}
+                        <span className="ml-1.5 font-medium text-slate-400">
+                          {w.mealCount}d logged
+                        </span>
+                      </span>
+                      <span className="font-extrabold text-cobalt">
+                        {w.kcal.toLocaleString()} kcal
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
           );
         })()}
