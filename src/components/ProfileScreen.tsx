@@ -1,4 +1,4 @@
-import { Camera, ChevronLeft, ChevronRight, Eye, EyeOff, LifeBuoy, Lock, LogOut, Moon, Send, Sparkles, Sun, Trash2 } from 'lucide-react';
+import { Camera, ChevronLeft, ChevronRight, Eye, EyeOff, LifeBuoy, Lock, LogOut, MessageCircle, Moon, Pencil, Send, Sparkles, Sun, Trash2 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { kryoApi } from '../api/client';
 import type { UserProfile } from '../types';
@@ -152,6 +152,27 @@ export function ProfileScreen({
   >([]);
   const [replyDrafts, setReplyDrafts] = useState<Record<string, string>>({});
   const [replyingId, setReplyingId] = useState<string | null>(null);
+  const [editingTicketId, setEditingTicketId] = useState<string | null>(null);
+  const [editingTicketText, setEditingTicketText] = useState('');
+  const [activeChatTicket, setActiveChatTicket] = useState<{
+    id: string;
+    category: string;
+    status: string;
+    userName?: string;
+    userEmail?: string;
+    asAdmin: boolean;
+  } | null>(null);
+  const [chatMessages, setChatMessages] = useState<
+    Array<{
+      id: string;
+      senderRole: 'user' | 'admin';
+      senderName: string;
+      text: string;
+      createdAt: string;
+    }>
+  >([]);
+  const [chatDraft, setChatDraft] = useState('');
+  const [chatSending, setChatSending] = useState(false);
   const [cropZoom, setCropZoom] = useState(1);
   const [cropOffset, setCropOffset] = useState({ x: 0, y: 0 });
   const [savingCrop, setSavingCrop] = useState(false);
@@ -419,6 +440,75 @@ export function ProfileScreen({
       .catch(() => {});
   }
 
+  async function openTicketChat(
+    ticket: { id: string; category: string; status: string; userName?: string; userEmail?: string },
+    asAdmin: boolean
+  ) {
+    setActiveChatTicket({ ...ticket, asAdmin });
+    setChatMessages([]);
+    setChatDraft('');
+    try {
+      const res = await kryoApi.getSupportMessages(ticket.id);
+      setChatMessages(res.items || []);
+    } catch {
+      onToast('Could not load chat');
+    }
+  }
+
+  async function handleSendChatMessage(e: React.FormEvent) {
+    e.preventDefault();
+    if (!activeChatTicket || !chatDraft.trim() || chatSending) return;
+    const text = chatDraft.trim();
+    setChatSending(true);
+    setChatDraft('');
+    try {
+      const res = await kryoApi.sendSupportMessage(activeChatTicket.id, text, activeChatTicket.asAdmin);
+      setChatMessages(prev => [...prev, res.item]);
+      setActiveChatTicket(prev => (prev ? { ...prev, status: res.status } : null));
+      setSupportTickets(prev =>
+        prev.map(t => (t.id === activeChatTicket.id ? { ...t, status: res.status, adminReply: res.item.senderRole === 'admin' ? text : t.adminReply } : t))
+      );
+      setAdminTickets(prev =>
+        prev.map(t => (t.id === activeChatTicket.id ? { ...t, status: res.status, adminReply: res.item.senderRole === 'admin' ? text : t.adminReply } : t))
+      );
+    } catch {
+      setChatDraft(text);
+      onToast('Could not send message');
+    } finally {
+      setChatSending(false);
+    }
+  }
+
+  async function handleSaveTicketEdit(ticketId: string) {
+    const msg = editingTicketText.trim();
+    if (msg.length < 3) {
+      onToast('Message is too short');
+      return;
+    }
+    try {
+      await kryoApi.updateSupportTicket(ticketId, { message: msg });
+      setSupportTickets(prev => prev.map(t => (t.id === ticketId ? { ...t, message: msg } : t)));
+      setAdminTickets(prev => prev.map(t => (t.id === ticketId ? { ...t, message: msg } : t)));
+      setEditingTicketId(null);
+      setEditingTicketText('');
+      onToast('Report updated');
+    } catch {
+      onToast('Could not update report');
+    }
+  }
+
+  async function handleDeleteTicket(ticketId: string) {
+    try {
+      await kryoApi.deleteSupportTicket(ticketId);
+      setSupportTickets(prev => prev.filter(t => t.id !== ticketId));
+      setAdminTickets(prev => prev.filter(t => t.id !== ticketId));
+      if (activeChatTicket?.id === ticketId) setActiveChatTicket(null);
+      onToast('Report deleted');
+    } catch {
+      onToast('Could not delete report');
+    }
+  }
+
   async function handleAdminReply(ticketId: string, status: 'answered' | 'resolved') {
     const reply = (replyDrafts[ticketId] || '').trim();
     if (!reply && status === 'answered') {
@@ -478,6 +568,103 @@ export function ProfileScreen({
   }
 
   // Full-screen animated Support / Report a Problem page
+  if (supportOpen && activeChatTicket) {
+    return (
+      <div className="edit-page-enter flex flex-col h-[calc(100dvh-5.5rem)] md:h-[740px] bg-frost">
+        <div className="px-4 pt-3 pb-2.5 flex items-center justify-between border-b border-slate-200/70 shrink-0">
+          <button
+            type="button"
+            onClick={() => setActiveChatTicket(null)}
+            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-white border border-slate-900/8 shadow-xs text-xs font-bold text-obsidian active:scale-95 transition"
+          >
+            <ChevronLeft className="w-4 h-4" />
+            <span>Back</span>
+          </button>
+          <div className="text-center min-w-0 px-2">
+            <div className="text-[13.5px] font-extrabold text-obsidian truncate">
+              {activeChatTicket.asAdmin
+                ? activeChatTicket.userName || 'User'
+                : 'Support Chat'}
+            </div>
+            <div className="text-[10px] font-semibold text-slate-400 truncate">
+              {activeChatTicket.category} · {activeChatTicket.status}
+            </div>
+          </div>
+          {activeChatTicket.asAdmin ? (
+            <button
+              type="button"
+              onClick={() => handleAdminReply(activeChatTicket.id, 'resolved')}
+              className="px-2.5 py-1.5 rounded-full bg-emerald-50 text-emerald-600 text-[10.5px] font-bold active:scale-95 transition shrink-0"
+            >
+              Resolve
+            </button>
+          ) : (
+            <div className="w-14" />
+          )}
+        </div>
+
+        <div className="flex-1 overflow-y-auto phone-scroll p-4 space-y-2.5">
+          {chatMessages.length === 0 ? (
+            <div className="py-10 text-center text-xs text-slate-400">
+              No messages yet. Start the conversation below.
+            </div>
+          ) : (
+            chatMessages.map(msg => {
+              const isMine = activeChatTicket.asAdmin
+                ? msg.senderRole === 'admin'
+                : msg.senderRole === 'user';
+              return (
+                <div
+                  key={msg.id}
+                  className={`flex flex-col ${isMine ? 'items-end' : 'items-start'}`}
+                >
+                  <span className="text-[9.5px] font-semibold text-slate-400 px-2 mb-0.5">
+                    {msg.senderName}
+                  </span>
+                  <div
+                    className={`max-w-[82%] px-3.5 py-2.5 rounded-2xl text-[13px] leading-relaxed whitespace-pre-line shadow-xs ${
+                      isMine
+                        ? 'bg-cobalt text-white rounded-br-md'
+                        : 'bg-white text-obsidian rounded-bl-md'
+                    }`}
+                  >
+                    {msg.text}
+                  </div>
+                  <span className="text-[9px] text-slate-400 px-2 mt-0.5 tabular-nums">
+                    {new Date(msg.createdAt).toLocaleTimeString([], {
+                      hour: '2-digit',
+                      minute: '2-digit'
+                    })}
+                  </span>
+                </div>
+              );
+            })
+          )}
+        </div>
+
+        <form
+          onSubmit={handleSendChatMessage}
+          className="px-4 py-3 border-t border-slate-200/70 bg-frost flex items-center gap-2 shrink-0"
+        >
+          <input
+            type="text"
+            value={chatDraft}
+            onChange={e => setChatDraft(e.target.value)}
+            placeholder={activeChatTicket.asAdmin ? 'Reply as Support...' : 'Write a message...'}
+            className="flex-1 px-4 py-2.5 rounded-full bg-white text-xs font-medium text-obsidian placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-cobalt/30 shadow-xs"
+          />
+          <button
+            type="submit"
+            disabled={chatSending || !chatDraft.trim()}
+            className="w-10 h-10 rounded-full bg-cobalt text-white flex items-center justify-center shrink-0 shadow-sm active:scale-90 transition disabled:opacity-45"
+          >
+            <Send className="w-4 h-4" />
+          </button>
+        </form>
+      </div>
+    );
+  }
+
   if (supportOpen) {
     const categories = ['Bug Report', 'Feature Request', 'Food Data', 'Account', 'Other'];
     return (
@@ -553,43 +740,71 @@ export function ProfileScreen({
                     </span>
                   </div>
 
-                  <p className="text-xs text-slate-600 leading-relaxed whitespace-pre-line">
-                    {t.message}
-                  </p>
+                  {editingTicketId === t.id ? (
+                    <div className="space-y-2">
+                      <textarea
+                        rows={3}
+                        value={editingTicketText}
+                        onChange={e => setEditingTicketText(e.target.value)}
+                        className="w-full p-2.5 rounded-xl bg-frost text-xs font-medium text-obsidian focus:outline-none focus:ring-2 focus:ring-cobalt/25 resize-none"
+                      />
+                      <div className="grid grid-cols-2 gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setEditingTicketId(null)}
+                          className="py-1.5 rounded-full bg-frost text-slate-600 text-[11px] font-bold"
+                        >
+                          Discard
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleSaveTicketEdit(t.id)}
+                          className="py-1.5 rounded-full bg-cobalt text-white text-[11px] font-bold"
+                        >
+                          Save
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <p className="text-xs text-slate-600 leading-relaxed whitespace-pre-line">
+                      {t.message}
+                    </p>
+                  )}
 
                   {t.adminReply && (
                     <div className="p-2.5 rounded-xl bg-cobalt-soft/80 text-xs text-obsidian">
-                      <div className="text-[10px] font-bold text-cobalt mb-0.5">Your Reply</div>
+                      <div className="text-[10px] font-bold text-cobalt mb-0.5">Latest Reply</div>
                       {t.adminReply}
                     </div>
                   )}
 
-                  <textarea
-                    rows={2}
-                    value={replyDrafts[t.id] ?? ''}
-                    onChange={e =>
-                      setReplyDrafts(prev => ({ ...prev, [t.id]: e.target.value }))
-                    }
-                    placeholder="Write a reply..."
-                    className="w-full p-2.5 rounded-xl bg-frost text-xs font-medium text-obsidian placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-cobalt/25 resize-none"
-                  />
-
-                  <div className="grid grid-cols-2 gap-2">
+                  <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-slate-100">
                     <button
                       type="button"
-                      disabled={replyingId === t.id}
-                      onClick={() => handleAdminReply(t.id, 'resolved')}
-                      className="py-2 rounded-full bg-frost text-slate-600 text-xs font-bold active:scale-95 transition disabled:opacity-50"
+                      onClick={() => openTicketChat(t, true)}
+                      className="flex-1 py-2 rounded-full bg-cobalt text-white text-xs font-bold flex items-center justify-center gap-1.5 active:scale-95 transition"
                     >
-                      Mark Resolved
+                      <MessageCircle className="w-3.5 h-3.5" />
+                      <span>Open Chat</span>
                     </button>
                     <button
                       type="button"
-                      disabled={replyingId === t.id}
-                      onClick={() => handleAdminReply(t.id, 'answered')}
-                      className="py-2 rounded-full bg-cobalt text-white text-xs font-bold active:scale-95 transition disabled:opacity-50"
+                      onClick={() => {
+                        setEditingTicketId(t.id);
+                        setEditingTicketText(t.message);
+                      }}
+                      aria-label="Edit ticket"
+                      className="w-8 h-8 rounded-full bg-frost text-slate-500 flex items-center justify-center active:scale-90 transition"
                     >
-                      {replyingId === t.id ? 'Sending...' : 'Send Reply'}
+                      <Pencil className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteTicket(t.id)}
+                      aria-label="Delete ticket"
+                      className="w-8 h-8 rounded-full bg-rose-50 text-rose-500 flex items-center justify-center active:scale-90 transition"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
                     </button>
                   </div>
                 </div>
@@ -667,15 +882,71 @@ export function ProfileScreen({
                       {t.status}
                     </span>
                   </div>
-                  <p className="text-xs text-slate-600 leading-relaxed whitespace-pre-line">
-                    {t.message}
-                  </p>
+                  {editingTicketId === t.id ? (
+                    <div className="space-y-2">
+                      <textarea
+                        rows={3}
+                        value={editingTicketText}
+                        onChange={e => setEditingTicketText(e.target.value)}
+                        className="w-full p-2.5 rounded-xl bg-frost text-xs font-medium text-obsidian focus:outline-none focus:ring-2 focus:ring-cobalt/25 resize-none"
+                      />
+                      <div className="grid grid-cols-2 gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setEditingTicketId(null)}
+                          className="py-1.5 rounded-full bg-frost text-slate-600 text-[11px] font-bold"
+                        >
+                          Discard
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleSaveTicketEdit(t.id)}
+                          className="py-1.5 rounded-full bg-cobalt text-white text-[11px] font-bold"
+                        >
+                          Save
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <p className="text-xs text-slate-600 leading-relaxed whitespace-pre-line">
+                      {t.message}
+                    </p>
+                  )}
                   {t.adminReply && (
                     <div className="p-2.5 rounded-xl bg-cobalt-soft/80 text-xs text-obsidian space-y-0.5">
                       <div className="text-[10px] font-bold text-cobalt">Support Reply</div>
                       <p className="leading-relaxed whitespace-pre-line">{t.adminReply}</p>
                     </div>
                   )}
+                  <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-slate-100">
+                    <button
+                      type="button"
+                      onClick={() => openTicketChat(t, false)}
+                      className="flex-1 py-1.5 rounded-full bg-cobalt-soft text-cobalt text-[11.5px] font-bold flex items-center justify-center gap-1.5 active:scale-95 transition"
+                    >
+                      <MessageCircle className="w-3.5 h-3.5" />
+                      <span>Open Chat</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEditingTicketId(t.id);
+                        setEditingTicketText(t.message);
+                      }}
+                      aria-label="Edit report"
+                      className="w-8 h-8 rounded-full bg-frost text-slate-500 flex items-center justify-center active:scale-90 transition"
+                    >
+                      <Pencil className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteTicket(t.id)}
+                      aria-label="Delete report"
+                      className="w-8 h-8 rounded-full bg-rose-50 text-rose-500 flex items-center justify-center active:scale-90 transition"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
                   <div className="text-[10px] text-slate-400 tabular-nums">
                     {new Date(t.createdAt).toLocaleString()}
                     {t.appVersion ? ` · v${t.appVersion}` : ''}

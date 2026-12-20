@@ -2006,7 +2006,225 @@ export function createV1Router(db: DbAdapter): Router {
         'UPDATE support_tickets SET admin_reply = $1, replied_at = $2, status = $3 WHERE id = $4',
         [reply || null, repliedAt, status, id]
       );
+      if (reply) {
+        const msgId = `sm_${Date.now()}_${randomBytes(3).toString('hex')}`;
+        await db.execute(
+          'INSERT INTO support_messages (id, ticket_id, sender_role, sender_name, text, created_at) VALUES ($1,$2,$3,$4,$5,$6)',
+          [msgId, id, 'admin', 'Support', reply, repliedAt || new Date().toISOString()]
+        );
+      }
       res.json({ ok: true, id, status, adminReply: reply || null, repliedAt });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  // Edit a support ticket (owner OR admin)
+  router.put('/support/tickets/:id', async (req, res, next) => {
+    try {
+      const userId = String(res.locals.userId);
+      const id = sanitizeText(req.params.id, 60);
+      const message = sanitizeText(req.body?.message, 1500);
+      if (!message || message.length < 3) {
+        res.status(400).json({ error: 'Message cannot be empty.' });
+        return;
+      }
+      const me = await db.queryOne<{ email: string | null }>(
+        'SELECT email FROM users WHERE id = $1',
+        [userId]
+      );
+      const ticket = await db.queryOne<{ id: string; user_id: string }>(
+        'SELECT id, user_id FROM support_tickets WHERE id = $1',
+        [id]
+      );
+      if (!ticket) {
+        res.status(404).json({ error: 'Ticket not found' });
+        return;
+      }
+      if (ticket.user_id !== userId && !isAdminEmail(me?.email)) {
+        res.status(403).json({ error: 'Forbidden' });
+        return;
+      }
+      const rawCat = sanitizeText(req.body?.category, 40);
+      if (rawCat && ALLOWED_TICKET_CATEGORIES.has(rawCat)) {
+        await db.execute('UPDATE support_tickets SET message = $1, category = $2 WHERE id = $3', [
+          message,
+          rawCat,
+          id
+        ]);
+      } else {
+        await db.execute('UPDATE support_tickets SET message = $1 WHERE id = $2', [message, id]);
+      }
+      res.json({ ok: true, id, message, category: rawCat || undefined });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  // Delete a support ticket & its chat messages (owner OR admin)
+  router.delete('/support/tickets/:id', async (req, res, next) => {
+    try {
+      const userId = String(res.locals.userId);
+      const id = sanitizeText(req.params.id, 60);
+      const me = await db.queryOne<{ email: string | null }>(
+        'SELECT email FROM users WHERE id = $1',
+        [userId]
+      );
+      const ticket = await db.queryOne<{ id: string; user_id: string }>(
+        'SELECT id, user_id FROM support_tickets WHERE id = $1',
+        [id]
+      );
+      if (!ticket) {
+        res.status(404).json({ error: 'Ticket not found' });
+        return;
+      }
+      if (ticket.user_id !== userId && !isAdminEmail(me?.email)) {
+        res.status(403).json({ error: 'Forbidden' });
+        return;
+      }
+      await db.execute('DELETE FROM support_messages WHERE ticket_id = $1', [id]);
+      await db.execute('DELETE FROM support_tickets WHERE id = $1', [id]);
+      res.json({ ok: true, id });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  // Get chat thread messages for a ticket (owner OR admin)
+  router.get('/support/tickets/:id/messages', async (req, res, next) => {
+    try {
+      const userId = String(res.locals.userId);
+      const id = sanitizeText(req.params.id, 60);
+      const me = await db.queryOne<{ email: string | null }>(
+        'SELECT email FROM users WHERE id = $1',
+        [userId]
+      );
+      const ticket = await db.queryOne<{
+        id: string;
+        user_id: string;
+        user_name: string | null;
+        message: string;
+        admin_reply: string | null;
+        replied_at: string | null;
+        created_at: string;
+      }>(
+        'SELECT id, user_id, user_name, message, admin_reply, replied_at, created_at FROM support_tickets WHERE id = $1',
+        [id]
+      );
+      if (!ticket) {
+        res.status(404).json({ error: 'Ticket not found' });
+        return;
+      }
+      if (ticket.user_id !== userId && !isAdminEmail(me?.email)) {
+        res.status(403).json({ error: 'Forbidden' });
+        return;
+      }
+
+      let rows = await db.query<{
+        id: string;
+        sender_role: string;
+        sender_name: string | null;
+        text: string;
+        created_at: string;
+      }>(
+        'SELECT id, sender_role, sender_name, text, created_at FROM support_messages WHERE ticket_id = $1 ORDER BY created_at ASC, id ASC',
+        [id]
+      );
+
+      // Seed legacy tickets that existed before support_messages table
+      if (rows.length === 0) {
+        const seedMsgs: Array<{ id: string; role: string; name: string; text: string; created_at: string }> = [
+          {
+            id: `legacy_u_${ticket.id}`,
+            role: 'user',
+            name: ticket.user_name || 'User',
+            text: ticket.message,
+            created_at: ticket.created_at
+          }
+        ];
+        if (ticket.admin_reply) {
+          seedMsgs.push({
+            id: `legacy_a_${ticket.id}`,
+            role: 'admin',
+            name: 'Support',
+            text: ticket.admin_reply,
+            created_at: ticket.replied_at || ticket.created_at
+          });
+        }
+        rows = seedMsgs.map(m => ({
+          id: m.id,
+          sender_role: m.role,
+          sender_name: m.name,
+          text: m.text,
+          created_at: m.created_at
+        }));
+      }
+
+      res.json({
+        items: rows.map(r => ({
+          id: r.id,
+          senderRole: r.sender_role === 'admin' ? 'admin' : 'user',
+          senderName: r.sender_name || (r.sender_role === 'admin' ? 'Support' : 'User'),
+          text: r.text,
+          createdAt: r.created_at
+        }))
+      });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  // Post a message in a support chat thread (owner OR admin)
+  router.post('/support/tickets/:id/messages', async (req, res, next) => {
+    try {
+      const userId = String(res.locals.userId);
+      const id = sanitizeText(req.params.id, 60);
+      const text = sanitizeText(req.body?.text, 1500);
+      if (!text) {
+        res.status(400).json({ error: 'Message text is required' });
+        return;
+      }
+      const me = await db.queryOne<{ name: string | null; email: string | null }>(
+        'SELECT name, email FROM users WHERE id = $1',
+        [userId]
+      );
+      const ticket = await db.queryOne<{ id: string; user_id: string }>(
+        'SELECT id, user_id FROM support_tickets WHERE id = $1',
+        [id]
+      );
+      if (!ticket) {
+        res.status(404).json({ error: 'Ticket not found' });
+        return;
+      }
+      const isAdmin = isAdminEmail(me?.email);
+      if (ticket.user_id !== userId && !isAdmin) {
+        res.status(403).json({ error: 'Forbidden' });
+        return;
+      }
+
+      const role = isAdmin && ticket.user_id !== userId ? 'admin' : isAdmin && req.body?.asAdmin ? 'admin' : 'user';
+      const senderName = role === 'admin' ? 'Support' : me?.name || 'User';
+      const msgId = `sm_${Date.now()}_${randomBytes(3).toString('hex')}`;
+      const createdAt = new Date().toISOString();
+
+      await db.execute(
+        'INSERT INTO support_messages (id, ticket_id, sender_role, sender_name, text, created_at) VALUES ($1,$2,$3,$4,$5,$6)',
+        [msgId, id, role, senderName, text, createdAt]
+      );
+
+      if (role === 'admin') {
+        await db.execute(
+          'UPDATE support_tickets SET admin_reply = $1, replied_at = $2, status = $3 WHERE id = $4',
+          [text, createdAt, 'answered', id]
+        );
+      } else {
+        await db.execute('UPDATE support_tickets SET status = $1 WHERE id = $2', ['open', id]);
+      }
+
+      res.status(201).json({
+        item: { id: msgId, senderRole: role, senderName, text, createdAt },
+        status: role === 'admin' ? 'answered' : 'open'
+      });
     } catch (err) {
       next(err);
     }

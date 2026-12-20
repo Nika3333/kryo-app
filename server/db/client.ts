@@ -244,6 +244,15 @@ async function initSchema(db: DbAdapter): Promise<void> {
       status TEXT NOT NULL DEFAULT 'open',
       created_at TEXT NOT NULL
     );
+
+    CREATE TABLE IF NOT EXISTS support_messages (
+      id TEXT PRIMARY KEY,
+      ticket_id TEXT NOT NULL,
+      sender_role TEXT NOT NULL,
+      sender_name TEXT,
+      text TEXT NOT NULL,
+      created_at TEXT NOT NULL
+    );
   `);
 
   // Safe additive column migrations for existing databases
