@@ -472,16 +472,9 @@ export function SearchScreen({
               >
                 <FoodBadge art={food.art} name={food.name} sizeClass="w-11 h-11" iconSize="text-xl" />
                 <div className="min-w-0 flex-1 space-y-1">
-                  <div className="flex items-center gap-1.5 min-w-0">
-                    <span className="text-[13px] font-bold text-obsidian truncate">
-                      {food.name}
-                    </span>
-                    {(food.brand === 'AI QUICK' || food.brand === 'AI VISION') && (
-                      <span className="px-1.5 py-0.5 rounded-md bg-violet-50 text-violet-600 text-[9px] font-extrabold leading-none shrink-0">
-                        AI
-                      </span>
-                    )}
-                  </div>
+                  <span className="text-[13px] font-bold text-obsidian truncate block">
+                    {food.name}
+                  </span>
                   <div className="flex items-center gap-1.5 text-[10px] tabular-nums flex-wrap">
                     <span className="text-slate-400 font-medium">{food.serving}</span>
                     <span className="px-1.5 py-0.5 rounded-md bg-emerald-50 text-emerald-600 font-semibold leading-none">

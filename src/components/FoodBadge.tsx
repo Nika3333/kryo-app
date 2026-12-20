@@ -105,8 +105,8 @@ export function FoodBadge({
   const vector = resolveFoodVector(name, art);
 
   if (!imgFailed) {
-    // Crisp static 128px Google Noto PNG (unified style, never loops animation)
-    const src = `https://cdn.jsdelivr.net/gh/googlefonts/noto-emoji@main/png/128/emoji_u${vector.code}.png`;
+    // Crisp 512px Google Noto illustrations (same CDN that loaded cleanly in v0.47)
+    const src = `https://fonts.gstatic.com/s/e/notoemoji/latest/${vector.code}/512.webp`;
     return (
       <div
         className={`${sizeClass} rounded-2xl ${vector.bg} flex items-center justify-center shrink-0 overflow-hidden p-1.5`}

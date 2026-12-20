@@ -908,34 +908,6 @@ export function ProfileScreen({
           </div>
 
           <div className="px-4 py-3 flex items-center gap-3">
-            <div className="w-8 h-8 rounded-xl bg-rose-50 text-rose-500 flex items-center justify-center shrink-0">
-              <i className="ph-duotone ph-heartbeat text-lg" />
-            </div>
-            <div className="flex-1 min-w-0">
-              <div className="text-[13.5px] font-bold text-obsidian leading-tight">
-                Health Connect
-              </div>
-              <div className="text-[10.5px] text-slate-400 truncate mt-0.5">
-                {draft.appleHealthSync ? 'Syncing activity & weight' : 'Sync paused'}
-              </div>
-            </div>
-            <button
-              role="switch"
-              aria-checked={draft.appleHealthSync}
-              onClick={toggleHealthSync}
-              className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors shrink-0 ${
-                draft.appleHealthSync ? 'bg-emerald-500' : 'bg-slate-200'
-              }`}
-            >
-              <span
-                className={`inline-block h-4 w-4 transform rounded-full bg-white shadow-sm transition-transform ${
-                  draft.appleHealthSync ? 'translate-x-6' : 'translate-x-1'
-                }`}
-              />
-            </button>
-          </div>
-
-          <div className="px-4 py-3 flex items-center gap-3">
             <div className="w-8 h-8 rounded-xl bg-yellow-50 text-yellow-600 flex items-center justify-center shrink-0">
               <i className="ph-duotone ph-ruler text-lg" />
             </div>

@@ -11,7 +11,7 @@ interface StatisticsScreenProps {
   onToast: (msg: string) => void;
 }
 
-type GraphStyle = 'bars' | 'pills' | 'line';
+type GraphStyle = 'bars' | 'line';
 
 const GRAPH_STYLE_KEY = 'kryo_stats_graph_style_v1';
 const WEEKDAY_LABELS = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
@@ -19,7 +19,7 @@ const WEEKDAY_LABELS = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
 function readSavedGraphStyle(): GraphStyle {
   try {
     const val = localStorage.getItem(GRAPH_STYLE_KEY);
-    if (val === 'bars' || val === 'pills' || val === 'line') return val;
+    if (val === 'bars' || val === 'line') return val;
   } catch {
     // Ignore storage errors
   }
@@ -325,7 +325,6 @@ export function StatisticsScreen({
             {(
               [
                 { id: 'bars', label: 'Bars' },
-                { id: 'pills', label: 'Pills' },
                 { id: 'line', label: 'Line' }
               ] as const
             ).map(opt => (
@@ -342,202 +341,199 @@ export function StatisticsScreen({
           </div>
         </div>
 
-        {/* Graph Style 1: Stacked Macro Bars (Reference Image 5) */}
-        {graphStyle === 'bars' && (
-          <div className="ios-fade-up segment-card p-5 space-y-4">
-            <div className="flex items-baseline justify-between">
-              <div>
-                <div className="text-[11px] font-semibold text-slate-400">Calories Consumed</div>
-                <div className="text-[22px] font-extrabold text-obsidian tabular-nums">
-                  {compactKcal(sevenSeries.reduce((s, d) => s + d.kcal, 0))}{' '}
-                  <span className="text-xs font-semibold text-slate-400">kcal (7d)</span>
-                </div>
-              </div>
-              <span className="text-[11px] font-bold text-slate-400 tabular-nums">
-                TDEE {(analytics?.tdeeKcal ?? profile.tdeeKcal ?? 2540).toLocaleString()}
-              </span>
-            </div>
-
-            <div className="relative h-36 flex items-end justify-between gap-2 pt-5 border-b border-slate-100 pb-1">
-              {sevenSeries.map(d => {
-                const totalPct = d.kcal > 0 ? Math.min(100, Math.max(10, (d.kcal / maxSeriesVal) * 100)) : 0;
-                const label = new Date(`${d.date}T12:00:00`).toLocaleDateString('en-US', {
-                  weekday: 'short'
-                }).slice(0, 2);
-                return (
-                  <div key={d.date} className="flex-1 flex flex-col items-center justify-end h-full gap-1">
-                    <span className={`text-[9px] font-bold tabular-nums ${d.kcal > 0 ? 'text-obsidian' : 'text-slate-300'}`}>
-                      {d.kcal > 0 ? compactKcal(d.kcal) : ''}
-                    </span>
-                    {totalPct > 0 ? (
-                      <div
-                        className="w-full max-w-[26px] rounded-t-lg overflow-hidden flex flex-col justify-end transition-all duration-500"
-                        style={{ height: `${totalPct}%` }}
-                      >
-                        <div className="w-full bg-orange-400" style={{ height: '25%' }} />
-                        <div className="w-full bg-yellow-400" style={{ height: '42%' }} />
-                        <div className="w-full bg-emerald-500" style={{ height: '33%' }} />
-                      </div>
-                    ) : (
-                      <div className="w-full max-w-[26px] h-1 rounded-full bg-slate-100" />
-                    )}
-                    <span className="text-[10px] font-semibold text-slate-400">{label}</span>
-                  </div>
-                );
-              })}
-            </div>
-
-            <div className="flex items-center justify-center gap-4 text-[11px] font-semibold text-slate-500">
-              <span className="flex items-center gap-1.5">
-                <span className="w-2.5 h-2.5 rounded-full bg-emerald-500" /> Protein
-              </span>
-              <span className="flex items-center gap-1.5">
-                <span className="w-2.5 h-2.5 rounded-full bg-yellow-400" /> Carbs
-              </span>
-              <span className="flex items-center gap-1.5">
-                <span className="w-2.5 h-2.5 rounded-full bg-orange-400" /> Fat
-              </span>
-            </div>
-          </div>
-        )}
-
-        {/* Graph Style 2: Slim Floating Capsules (Reference Image 3) */}
-        {graphStyle === 'pills' && (
-          <div className="ios-fade-up segment-card p-5 space-y-4">
-            <div className="flex items-baseline justify-between">
-              <span className="text-sm font-extrabold text-obsidian">Calories Consumed (kcal)</span>
-              <span className="text-[11px] font-bold text-cobalt tabular-nums">7 Days</span>
-            </div>
-
-            <div className="relative h-36 flex items-end justify-between gap-2.5 border-b border-slate-100 pb-2 pt-5 px-1">
-              {sevenSeries.map(d => {
-                const totalPct = d.kcal > 0 ? Math.min(100, Math.max(14, (d.kcal / maxSeriesVal) * 100)) : 0;
-                const label = new Date(`${d.date}T12:00:00`).toLocaleDateString('en-US', {
-                  weekday: 'short'
-                }).slice(0, 2);
-                return (
-                  <div key={d.date} className="flex-1 flex flex-col items-center justify-end h-full gap-1">
-                    <span className={`text-[9px] font-bold tabular-nums ${d.kcal > 0 ? 'text-obsidian' : 'text-slate-300'}`}>
-                      {d.kcal > 0 ? compactKcal(d.kcal) : ''}
-                    </span>
-                    {totalPct > 0 ? (
-                      <div
-                        className="w-2.5 flex flex-col gap-0.5 justify-end transition-all duration-500"
-                        style={{ height: `${totalPct}%` }}
-                      >
-                        <div className="w-full rounded-full bg-orange-400" style={{ height: '25%' }} />
-                        <div className="w-full rounded-full bg-yellow-400" style={{ height: '42%' }} />
-                        <div className="w-full rounded-full bg-emerald-400" style={{ height: '33%' }} />
-                      </div>
-                    ) : (
-                      <div className="w-2 h-2 rounded-full bg-slate-200" />
-                    )}
-                    <span className="text-[10px] font-semibold text-slate-400">{label}</span>
-                  </div>
-                );
-              })}
-            </div>
-
-            <div className="flex items-center justify-center gap-4 text-[11px] font-semibold text-slate-500">
-              <span className="flex items-center gap-1.5">
-                <span className="w-3 h-1 rounded-full bg-emerald-400" /> Protein
-              </span>
-              <span className="flex items-center gap-1.5">
-                <span className="w-3 h-1 rounded-full bg-yellow-400" /> Carbs
-              </span>
-              <span className="flex items-center gap-1.5">
-                <span className="w-3 h-1 rounded-full bg-orange-400" /> Fat
-              </span>
-            </div>
-          </div>
-        )}
-
-        {/* Graph Style 3: Nutricio Blue 7-Day Calorie Line Card */}
-        {graphStyle === 'line' && (
-          <div className="ios-fade-up hero-obsidian-card p-5 space-y-3">
-            <div className="flex items-start justify-between">
-              <div className="flex items-center gap-2">
-                <Flame className="w-5 h-5 text-white" />
+        {/* Graph Style 1: Stacked Macro Bars with Y-Axis Side Labels & Gridlines */}
+        {graphStyle === 'bars' && (() => {
+          const barTicks = [
+            Math.round(maxSeriesVal),
+            Math.round(maxSeriesVal * 0.66),
+            Math.round(maxSeriesVal * 0.33),
+            0
+          ];
+          return (
+            <div className="ios-fade-up segment-card p-5 space-y-3.5">
+              <div className="flex items-baseline justify-between">
                 <div>
-                  <div className="text-[15px] font-extrabold text-white leading-tight">
-                    7-Day Intake
+                  <div className="text-[11px] font-semibold text-slate-400">Calories Consumed</div>
+                  <div className="text-[22px] font-extrabold text-obsidian tabular-nums">
+                    {compactKcal(sevenSeries.reduce((s, d) => s + d.kcal, 0))}{' '}
+                    <span className="text-xs font-semibold text-slate-400">kcal (7d)</span>
                   </div>
-                  <div className="text-[11px] text-white/75 font-medium tabular-nums">
-                    Goal: {lineTarget.toLocaleString()} kcal/day
-                  </div>
                 </div>
+                <span className="text-[11px] font-bold text-slate-400 tabular-nums">
+                  Goal {(profile.targetKcal || 2000).toLocaleString()}
+                </span>
               </div>
-              <div className="text-right tabular-nums">
-                <div className="text-lg font-extrabold text-white leading-tight">
-                  {lineAvg7d.toLocaleString()}
-                  <span className="text-[11px] font-semibold text-white/75 ml-0.5">avg</span>
-                </div>
-                <div className="text-[10px] font-semibold text-white/75">
-                  {lineTotal7d.toLocaleString()} kcal total
-                </div>
-              </div>
-            </div>
 
-            <div className="pt-2 border-t border-white/20">
-              <svg viewBox={`0 0 ${lineW} ${lineH}`} className="w-full h-28 overflow-visible">
-                <defs>
-                  <linearGradient id="kryoLineArea" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor="#FFFFFF" stopOpacity="0.30" />
-                    <stop offset="100%" stopColor="#FFFFFF" stopOpacity="0" />
-                  </linearGradient>
-                </defs>
-                {/* Dashed goal line */}
-                <line
-                  x1="10"
-                  x2={lineW - 10}
-                  y1={targetY}
-                  y2={targetY}
-                  stroke="rgba(255,255,255,0.35)"
-                  strokeWidth="1"
-                  strokeDasharray="4 4"
-                />
-                {areaPath && <path d={areaPath} fill="url(#kryoLineArea)" />}
-                {linePath && (
-                  <path
-                    d={linePath}
-                    fill="none"
-                    stroke="#FFFFFF"
-                    strokeWidth="2.5"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  />
-                )}
-                {linePoints.map(p => (
-                  <g key={p.date}>
-                    <text
-                      x={p.x}
-                      y={Math.max(11, p.y - 9)}
-                      textAnchor="middle"
-                      fill="rgba(255,255,255,0.92)"
-                      fontSize="9"
-                      fontWeight="700"
-                    >
-                      {p.val > 0 ? compactKcal(p.val) : '0'}
-                    </text>
-                    <circle
-                      cx={p.x}
-                      cy={p.y}
-                      r="4"
-                      fill="#2563EB"
-                      stroke="#FFFFFF"
-                      strokeWidth="2.2"
-                    />
-                  </g>
-                ))}
-              </svg>
-              <div className="flex justify-between text-[10px] font-bold text-white/80 px-2 pt-0.5">
-                {linePoints.map(p => (
-                  <span key={p.date}>{p.label}</span>
-                ))}
+              <div className="flex gap-2 items-stretch pt-2">
+                {/* Y-Axis Labels */}
+                <div className="flex flex-col justify-between text-right text-[9.5px] font-semibold text-slate-400 tabular-nums pb-5 pr-1 shrink-0 w-9">
+                  {barTicks.map((t, i) => (
+                    <span key={i}>{compactKcal(t)}</span>
+                  ))}
+                </div>
+
+                {/* Chart Grid & Bars */}
+                <div className="relative flex-1 h-40">
+                  {/* Horizontal Gridlines */}
+                  <div className="absolute inset-x-0 top-0 bottom-5 flex flex-col justify-between pointer-events-none">
+                    {[0, 1, 2, 3].map(i => (
+                      <div key={i} className="w-full border-t border-slate-100" />
+                    ))}
+                  </div>
+
+                  <div className="relative h-full flex items-end justify-between gap-1.5 pb-5">
+                    {sevenSeries.map(d => {
+                      const totalPct =
+                        d.kcal > 0 ? Math.min(100, Math.max(8, (d.kcal / maxSeriesVal) * 100)) : 0;
+                      const label = new Date(`${d.date}T12:00:00`)
+                        .toLocaleDateString('en-US', { weekday: 'short' })
+                        .slice(0, 2);
+                      return (
+                        <div key={d.date} className="flex-1 flex flex-col items-center justify-end h-full">
+                          <div className="flex-1 w-full flex flex-col items-center justify-end">
+                            {totalPct > 0 ? (
+                              <div
+                                className="w-full max-w-[24px] rounded-t-md overflow-hidden flex flex-col justify-end transition-all duration-500"
+                                style={{ height: `${totalPct}%` }}
+                              >
+                                <div className="w-full bg-orange-400" style={{ height: '25%' }} />
+                                <div className="w-full bg-yellow-400" style={{ height: '42%' }} />
+                                <div className="w-full bg-emerald-500" style={{ height: '33%' }} />
+                              </div>
+                            ) : (
+                              <div className="w-full max-w-[24px] h-0.5 rounded-full bg-slate-200" />
+                            )}
+                          </div>
+                          <span className="absolute bottom-0 text-[10px] font-semibold text-slate-400">
+                            {label}
+                          </span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex items-center justify-center gap-4 text-[11px] font-semibold text-slate-500">
+                <span className="flex items-center gap-1.5">
+                  <span className="w-2.5 h-2.5 rounded-full bg-emerald-500" /> Protein
+                </span>
+                <span className="flex items-center gap-1.5">
+                  <span className="w-2.5 h-2.5 rounded-full bg-yellow-400" /> Carbs
+                </span>
+                <span className="flex items-center gap-1.5">
+                  <span className="w-2.5 h-2.5 rounded-full bg-orange-400" /> Fat
+                </span>
               </div>
             </div>
-          </div>
-        )}
+          );
+        })()}
+
+        {/* Graph Style 2: Nutricio Blue 7-Day Calorie Line Card with Y-Axis Side Labels */}
+        {graphStyle === 'line' && (() => {
+          const lineTicks = [
+            Math.round(lineMax),
+            Math.round(lineMax * 0.66),
+            Math.round(lineMax * 0.33),
+            0
+          ];
+          return (
+            <div className="ios-fade-up hero-obsidian-card p-5 space-y-3">
+              <div className="flex items-start justify-between">
+                <div className="flex items-center gap-2">
+                  <Flame className="w-5 h-5 text-white" />
+                  <div>
+                    <div className="text-[15px] font-extrabold text-white leading-tight">
+                      7-Day Intake
+                    </div>
+                    <div className="text-[11px] text-white/75 font-medium tabular-nums">
+                      Goal: {lineTarget.toLocaleString()} kcal/day
+                    </div>
+                  </div>
+                </div>
+                <div className="text-right tabular-nums">
+                  <div className="text-lg font-extrabold text-white leading-tight">
+                    {lineAvg7d.toLocaleString()}
+                    <span className="text-[11px] font-semibold text-white/75 ml-0.5">avg</span>
+                  </div>
+                  <div className="text-[10px] font-semibold text-white/75">
+                    {lineTotal7d.toLocaleString()} kcal total
+                  </div>
+                </div>
+              </div>
+
+              <div className="pt-2 border-t border-white/20 flex gap-2 items-stretch">
+                {/* Y-Axis Labels on Left */}
+                <div className="flex flex-col justify-between text-right text-[9.5px] font-semibold text-white/70 tabular-nums pb-5 pr-0.5 shrink-0 w-9">
+                  {lineTicks.map((t, i) => (
+                    <span key={i}>{compactKcal(t)}</span>
+                  ))}
+                </div>
+
+                <div className="flex-1">
+                  <svg viewBox={`0 0 ${lineW} ${lineH}`} className="w-full h-28 overflow-visible">
+                    <defs>
+                      <linearGradient id="kryoLineArea" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="0%" stopColor="#FFFFFF" stopOpacity="0.28" />
+                        <stop offset="100%" stopColor="#FFFFFF" stopOpacity="0" />
+                      </linearGradient>
+                    </defs>
+                    {/* Subtle horizontal gridlines */}
+                    {[0.12, 0.42, 0.72, 0.92].map((frac, i) => (
+                      <line
+                        key={i}
+                        x1="8"
+                        x2={lineW - 8}
+                        y1={lineH * frac}
+                        y2={lineH * frac}
+                        stroke="rgba(255,255,255,0.16)"
+                        strokeWidth="1"
+                      />
+                    ))}
+                    {/* Dashed goal line */}
+                    <line
+                      x1="8"
+                      x2={lineW - 8}
+                      y1={targetY}
+                      y2={targetY}
+                      stroke="rgba(255,255,255,0.48)"
+                      strokeWidth="1.2"
+                      strokeDasharray="4 4"
+                    />
+                    {areaPath && <path d={areaPath} fill="url(#kryoLineArea)" />}
+                    {linePath && (
+                      <path
+                        d={linePath}
+                        fill="none"
+                        stroke="#FFFFFF"
+                        strokeWidth="2.5"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      />
+                    )}
+                    {linePoints.map(p => (
+                      <g key={p.date}>
+                        <circle
+                          cx={p.x}
+                          cy={p.y}
+                          r="4"
+                          fill="#2563EB"
+                          stroke="#FFFFFF"
+                          strokeWidth="2.2"
+                        />
+                      </g>
+                    ))}
+                  </svg>
+                  <div className="flex justify-between text-[10px] font-bold text-white/80 px-2 pt-0.5">
+                    {linePoints.map(p => (
+                      <span key={p.date}>{p.label}</span>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            </div>
+          );
+        })()}
       </div>
 
       {/* Clean MacroFactor / Calorio-Inspired Weight Card (no Trend clutter) */}
@@ -577,6 +573,81 @@ export function StatisticsScreen({
             </div>
           </div>
         </div>
+
+        {/* Weight Progress Line Graph with Y-Axis Side Labels */}
+        {(() => {
+          const wMinRaw = Math.min(currentKg, profile.targetWeightKg);
+          const wMaxRaw = Math.max(currentKg, profile.targetWeightKg);
+          const pad = Math.max(1, (wMaxRaw - wMinRaw) * 0.25);
+          const wMin = wMinRaw - pad;
+          const wMax = wMaxRaw + pad;
+          const toUnit = (kg: number) => (isImperial ? kg * 2.20462 : kg);
+          const wTicks = [wMax, (wMax + wMin) / 2, wMin];
+          const rawVals = [
+            currentKg,
+            currentKg,
+            currentKg,
+            currentKg
+          ];
+          const gw = 260;
+          const gh = 68;
+          const pts = rawVals.map((val, i) => {
+            const x = 10 + (i / (rawVals.length - 1)) * (gw - 20);
+            const norm = (val - wMin) / Math.max(0.1, wMax - wMin);
+            const y = gh - 10 - norm * (gh - 20);
+            return { x, y };
+          });
+          const goalNorm = (profile.targetWeightKg - wMin) / Math.max(0.1, wMax - wMin);
+          const goalY = gh - 10 - goalNorm * (gh - 20);
+          const path = pts.map((p, i) => `${i === 0 ? 'M' : 'L'} ${p.x} ${p.y}`).join(' ');
+          return (
+            <div className="flex gap-2 items-stretch pt-1">
+              <div className="flex flex-col justify-between text-right text-[9.5px] font-semibold text-slate-400 tabular-nums w-9 shrink-0">
+                {wTicks.map((t, i) => (
+                  <span key={i}>{toUnit(t).toFixed(0)}</span>
+                ))}
+              </div>
+              <div className="flex-1">
+                <svg viewBox={`0 0 ${gw} ${gh}`} className="w-full h-[70px] overflow-visible">
+                  {[10, gh / 2, gh - 10].map((y, i) => (
+                    <line
+                      key={i}
+                      x1="0"
+                      x2={gw}
+                      y1={y}
+                      y2={y}
+                      stroke="rgba(148,163,184,0.22)"
+                      strokeWidth="1"
+                    />
+                  ))}
+                  {/* Dashed Goal Line */}
+                  <line
+                    x1="0"
+                    x2={gw}
+                    y1={goalY}
+                    y2={goalY}
+                    stroke="#2563EB"
+                    strokeOpacity="0.45"
+                    strokeWidth="1.2"
+                    strokeDasharray="4 4"
+                  />
+                  <path d={path} fill="none" stroke="#F97316" strokeWidth="2.4" strokeLinecap="round" />
+                  {pts.map((p, i) => (
+                    <circle key={i} cx={p.x} cy={p.y} r="3.5" fill="#F97316" stroke="#FFFFFF" strokeWidth="1.8" />
+                  ))}
+                </svg>
+                <div className="flex items-center justify-between text-[9.5px] font-semibold text-slate-400 pt-1">
+                  <span className="inline-flex items-center gap-1">
+                    <span className="w-2.5 h-0.5 rounded-full bg-orange-500 inline-block" /> Weight ({weightUnit})
+                  </span>
+                  <span className="inline-flex items-center gap-1 text-cobalt">
+                    <span className="w-2.5 h-0.5 border-t border-dashed border-cobalt inline-block" /> Goal
+                  </span>
+                </div>
+              </div>
+            </div>
+          );
+        })()}
 
         <form
           onSubmit={e => {
