@@ -1,4 +1,4 @@
-import { Camera, ChevronLeft, ChevronRight, Eye, EyeOff, Lock, LogOut, Moon, Sparkles, Sun, Trash2 } from 'lucide-react';
+import { Camera, ChevronLeft, ChevronRight, Eye, EyeOff, LifeBuoy, Lock, LogOut, Moon, Send, Sparkles, Sun, Trash2 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { kryoApi } from '../api/client';
 import type { UserProfile } from '../types';
@@ -117,6 +117,20 @@ export function ProfileScreen({
     }
   });
   const [cropSrc, setCropSrc] = useState<string | null>(null);
+  const [supportOpen, setSupportOpen] = useState(false);
+  const [supportCategory, setSupportCategory] = useState('Bug Report');
+  const [supportMessage, setSupportMessage] = useState('');
+  const [supportSending, setSupportSending] = useState(false);
+  const [supportTickets, setSupportTickets] = useState<
+    Array<{
+      id: string;
+      category: string;
+      message: string;
+      appVersion: string;
+      status: string;
+      createdAt: string;
+    }>
+  >([]);
   const [cropZoom, setCropZoom] = useState(1);
   const [cropOffset, setCropOffset] = useState({ x: 0, y: 0 });
   const [savingCrop, setSavingCrop] = useState(false);
@@ -365,6 +379,135 @@ export function ProfileScreen({
         {initials || 'KR'}
       </div>
     );
+
+  function openSupport() {
+    setSupportOpen(true);
+    kryoApi
+      .getSupportTickets()
+      .then(res => setSupportTickets(res.items || []))
+      .catch(() => {});
+  }
+
+  async function handleSubmitSupport(e: React.FormEvent) {
+    e.preventDefault();
+    const msg = supportMessage.trim();
+    if (msg.length < 5) {
+      onToast('Please describe the issue (at least 5 characters)');
+      return;
+    }
+    setSupportSending(true);
+    try {
+      const info = `${window.innerWidth}x${window.innerHeight} · ${navigator.userAgent.slice(0, 120)}`;
+      const res = await kryoApi.submitSupportTicket({
+        category: supportCategory,
+        message: msg,
+        appVersion: APP_VERSION,
+        deviceInfo: info
+      });
+      setSupportTickets(prev => [res.item, ...prev]);
+      setSupportMessage('');
+      onToast('Report sent — thank you!');
+    } catch (err) {
+      onToast(err instanceof Error ? err.message : 'Could not send report');
+    } finally {
+      setSupportSending(false);
+    }
+  }
+
+  // Full-screen animated Support / Report a Problem page
+  if (supportOpen) {
+    const categories = ['Bug Report', 'Feature Request', 'Food Data', 'Account', 'Other'];
+    return (
+      <div className="edit-page-enter p-4 pb-6 space-y-4 bg-frost min-h-full">
+        <div className="flex items-center justify-between pt-0.5">
+          <button
+            type="button"
+            onClick={() => setSupportOpen(false)}
+            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-white border border-slate-900/8 shadow-xs text-xs font-bold text-obsidian active:scale-95 transition"
+          >
+            <ChevronLeft className="w-4 h-4" />
+            <span>Back</span>
+          </button>
+          <h2 className="text-[17px] font-extrabold text-obsidian">Help &amp; Support</h2>
+          <div className="w-16" />
+        </div>
+
+        <form onSubmit={handleSubmitSupport} className="segment-card p-4 space-y-3.5">
+          <div className="space-y-1.5">
+            <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400 px-1">
+              Category
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {categories.map(cat => (
+                <button
+                  key={cat}
+                  type="button"
+                  onClick={() => setSupportCategory(cat)}
+                  className={`px-3 py-1.5 rounded-full text-[11.5px] font-bold transition ${
+                    supportCategory === cat
+                      ? 'bg-cobalt text-white shadow-xs'
+                      : 'bg-frost text-slate-600'
+                  }`}
+                >
+                  {cat}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <label className="block space-y-1.5">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 px-1">
+              Describe the problem
+            </span>
+            <textarea
+              rows={5}
+              maxLength={1500}
+              value={supportMessage}
+              onChange={e => setSupportMessage(e.target.value)}
+              placeholder="Tell us what happened, which screen you were on, or what we should improve..."
+              className="w-full p-3.5 rounded-2xl bg-frost text-[13px] font-medium text-obsidian placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-cobalt/30 resize-none leading-relaxed"
+            />
+          </label>
+
+          <button
+            type="submit"
+            disabled={supportSending || supportMessage.trim().length < 5}
+            className="w-full py-3 rounded-full bg-cobalt text-white text-sm font-bold flex items-center justify-center gap-2 shadow-md active:scale-95 transition disabled:opacity-45"
+          >
+            <Send className="w-4 h-4" />
+            <span>{supportSending ? 'Sending...' : 'Send Report'}</span>
+          </button>
+        </form>
+
+        {supportTickets.length > 0 && (
+          <div className="space-y-2">
+            <div className="px-2 text-[11px] font-bold uppercase tracking-wider text-slate-400">
+              Your Reports
+            </div>
+            <div className="space-y-2">
+              {supportTickets.map(t => (
+                <div key={t.id} className="segment-card p-3.5 space-y-1.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-extrabold text-obsidian">{t.category}</span>
+                    <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-600 text-[10px] font-bold capitalize">
+                      {t.status}
+                    </span>
+                  </div>
+                  <p className="text-xs text-slate-600 leading-relaxed whitespace-pre-line">
+                    {t.message}
+                  </p>
+                  <div className="text-[10px] text-slate-400 tabular-nums">
+                    {new Date(t.createdAt).toLocaleString()}
+                    {t.appVersion ? ` · v${t.appVersion}` : ''}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+      </div>
+    );
+  }
 
   // Full-screen animated Edit Profile view
   if (editOpen) {
@@ -938,6 +1081,25 @@ export function ProfileScreen({
               </button>
             </div>
           </div>
+
+          <button
+            type="button"
+            onClick={openSupport}
+            className="w-full px-4 py-3 flex items-center gap-3 active:bg-frost transition text-left"
+          >
+            <div className="w-8 h-8 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
+              <LifeBuoy className="w-4 h-4 stroke-[2.2]" />
+            </div>
+            <div className="flex-1 min-w-0">
+              <div className="text-[13.5px] font-bold text-obsidian leading-tight">
+                Help &amp; Support
+              </div>
+              <div className="text-[10.5px] text-slate-400 truncate mt-0.5">
+                Report a bug or send feedback
+              </div>
+            </div>
+            <ChevronRight className="w-4 h-4 text-slate-300 shrink-0" />
+          </button>
         </div>
       </div>
 

@@ -341,6 +341,40 @@ export const kryoApi = {
     );
   },
 
+  getSupportTickets() {
+    return request<{
+      items: Array<{
+        id: string;
+        category: string;
+        message: string;
+        appVersion: string;
+        status: string;
+        createdAt: string;
+      }>;
+    }>('/v1/support/tickets');
+  },
+
+  submitSupportTicket(payload: {
+    category: string;
+    message: string;
+    appVersion?: string;
+    deviceInfo?: string;
+  }) {
+    return request<{
+      item: {
+        id: string;
+        category: string;
+        message: string;
+        appVersion: string;
+        status: string;
+        createdAt: string;
+      };
+    }>('/v1/support/tickets', {
+      method: 'POST',
+      body: JSON.stringify(payload)
+    });
+  },
+
   getUserProfile() {
     return request<UserProfile>('/v1/users/profile');
   },

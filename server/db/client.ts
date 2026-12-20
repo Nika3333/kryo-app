@@ -231,6 +231,19 @@ async function initSchema(db: DbAdapter): Promise<void> {
       created_at TEXT NOT NULL,
       UNIQUE(provider, provider_user_id)
     );
+
+    CREATE TABLE IF NOT EXISTS support_tickets (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL,
+      user_email TEXT,
+      user_name TEXT,
+      category TEXT NOT NULL,
+      message TEXT NOT NULL,
+      app_version TEXT,
+      device_info TEXT,
+      status TEXT NOT NULL DEFAULT 'open',
+      created_at TEXT NOT NULL
+    );
   `);
 
   // Safe additive column migrations for existing databases

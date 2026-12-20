@@ -1879,6 +1879,103 @@ export function createV1Router(db: DbAdapter): Router {
   });
 
   // -------------------------------------------------------------------------
+  // Support / Bug Report Tickets (strictly per-user read access)
+  // -------------------------------------------------------------------------
+  const ALLOWED_TICKET_CATEGORIES = new Set([
+    'Bug Report',
+    'Feature Request',
+    'Food Data',
+    'Account',
+    'Other'
+  ]);
+
+  router.get('/support/tickets', async (_req, res, next) => {
+    try {
+      const userId = String(res.locals.userId);
+      const rows = await db.query<{
+        id: string;
+        category: string;
+        message: string;
+        app_version: string | null;
+        status: string;
+        created_at: string;
+      }>(
+        'SELECT id, category, message, app_version, status, created_at FROM support_tickets WHERE user_id = $1 ORDER BY created_at DESC LIMIT 30',
+        [userId]
+      );
+      res.json({
+        items: rows.map(r => ({
+          id: r.id,
+          category: r.category,
+          message: r.message,
+          appVersion: r.app_version || '',
+          status: r.status || 'open',
+          createdAt: r.created_at
+        }))
+      });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.post('/support/tickets', async (req, res, next) => {
+    try {
+      const userId = String(res.locals.userId);
+      const b = req.body ?? {};
+      const rawCat = sanitizeText(b.category, 40) || 'Bug Report';
+      const category = ALLOWED_TICKET_CATEGORIES.has(rawCat) ? rawCat : 'Other';
+      const message = sanitizeText(b.message, 1500);
+      if (!message || message.length < 5) {
+        res.status(400).json({ error: 'Please describe the issue (at least 5 characters).' });
+        return;
+      }
+      const appVersion = sanitizeText(b.appVersion, 20);
+      const deviceInfo = sanitizeText(b.deviceInfo, 240);
+
+      const user = await db.queryOne<{ name: string | null; email: string | null }>(
+        'SELECT name, email FROM users WHERE id = $1',
+        [userId]
+      );
+      const id = `tk_${Date.now()}_${randomBytes(3).toString('hex')}`;
+      const createdAt = new Date().toISOString();
+
+      await db.execute(
+        `INSERT INTO support_tickets (
+          id, user_id, user_email, user_name, category, message, app_version, device_info, status, created_at
+        ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
+        [
+          id,
+          userId,
+          user?.email || null,
+          user?.name || null,
+          category,
+          message,
+          appVersion || null,
+          deviceInfo || null,
+          'open',
+          createdAt
+        ]
+      );
+
+      // Safe server log for admin visibility in Render Logs (no secrets)
+      console.log(`[Support] new ticket id=${id} category="${category}" version=${appVersion || 'n/a'}`);
+
+      res.status(201).json({
+        item: {
+          id,
+          category,
+          message,
+          appVersion,
+          status: 'open',
+          createdAt
+        }
+      });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  // -------------------------------------------------------------------------
   // 6. GET /v1/analytics/expenditure (+ weigh-in & weekly check-in)
   // -------------------------------------------------------------------------
   router.get('/analytics/expenditure', async (req, res, next) => {
