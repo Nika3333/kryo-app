@@ -11,9 +11,6 @@ interface AddMealHubScreenProps {
   onQuickLogFood: (food: FoodItem) => void;
 }
 
-const SNAP_HALF = 62; // dvh (slightly higher default)
-const SNAP_FULL = 92; // dvh (near full-screen)
-
 export function AddMealHubScreen({
   onClose,
   onNavigate,
@@ -21,80 +18,145 @@ export function AddMealHubScreen({
   onQuickLogFood
 }: AddMealHubScreenProps) {
   const [recentFoods, setRecentFoods] = useState<FoodItem[]>([]);
-  const [sheetHeightVh, setSheetHeightVh] = useState<number>(SNAP_HALF);
-  const [dragging, setDragging] = useState(false);
-  const dragStartRef = useRef<{ y: number; startVh: number } | null>(null);
+  const [expanded, setExpanded] = useState(false);
+  const [closing, setClosing] = useState(false);
+
+  const sheetRef = useRef<HTMLDivElement | null>(null);
+  const dragRef = useRef<{
+    startY: number;
+    lastY: number;
+    lastTime: number;
+    velocityY: number;
+    baseOffset: number;
+  } | null>(null);
 
   useEffect(() => {
     kryoApi
       .searchFoods('', 'Recent')
-      .then(res => setRecentFoods(res.items.slice(0, 8)))
+      .then(res => setRecentFoods(res.items.slice(0, 10)))
       .catch(() => {});
   }, []);
 
+  // Compute the closed/half offset in px so the sheet sits at ~64dvh by default and 100dvh when expanded
+  const getHalfOffset = () => Math.round((window.innerHeight || 800) * 0.34);
+
+  const dismiss = () => {
+    setClosing(true);
+    window.setTimeout(() => onClose(), 260);
+  };
+
   const pick = (screen: ScreenId) => {
-    onClose();
-    onNavigate(screen);
-  };
-
-  const onDragStart = (e: React.PointerEvent<HTMLDivElement>) => {
-    e.currentTarget.setPointerCapture(e.pointerId);
-    setDragging(true);
-    dragStartRef.current = { y: e.clientY, startVh: sheetHeightVh };
-  };
-
-  const onDragMove = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (!dragStartRef.current) return;
-    const vh = window.innerHeight || 800;
-    const deltaY = dragStartRef.current.y - e.clientY;
-    const nextVh = dragStartRef.current.startVh + (deltaY / vh) * 100;
-    setSheetHeightVh(Math.max(20, Math.min(96, nextVh)));
-  };
-
-  const onDragEnd = () => {
-    if (!dragStartRef.current) return;
-    setDragging(false);
-    const current = sheetHeightVh;
-    const start = dragStartRef.current.startVh;
-    dragStartRef.current = null;
-
-    if (current < 38) {
+    setClosing(true);
+    window.setTimeout(() => {
       onClose();
-      return;
-    }
-    if (current > 76 || (start === SNAP_HALF && current > SNAP_HALF + 8)) {
-      setSheetHeightVh(SNAP_FULL);
-      return;
-    }
-    setSheetHeightVh(SNAP_HALF);
+      onNavigate(screen);
+    }, 180);
   };
+
+  const onPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    const el = sheetRef.current;
+    if (!el) return;
+    el.setPointerCapture(e.pointerId);
+    el.style.transition = 'none';
+    const baseOffset = expanded ? 0 : getHalfOffset();
+    dragRef.current = {
+      startY: e.clientY,
+      lastY: e.clientY,
+      lastTime: performance.now(),
+      velocityY: 0,
+      baseOffset
+    };
+  };
+
+  const onPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    const drag = dragRef.current;
+    const el = sheetRef.current;
+    if (!drag || !el) return;
+
+    const now = performance.now();
+    const dt = Math.max(1, now - drag.lastTime);
+    drag.velocityY = (e.clientY - drag.lastY) / dt; // px/ms (+ down, - up)
+    drag.lastY = e.clientY;
+    drag.lastTime = now;
+
+    const rawOffset = drag.baseOffset + (e.clientY - drag.startY);
+    const clamped = Math.max(0, rawOffset);
+    el.style.transform = `translate3d(0, ${clamped}px, 0)`;
+  };
+
+  const onPointerUp = () => {
+    const drag = dragRef.current;
+    const el = sheetRef.current;
+    if (!drag || !el) return;
+    dragRef.current = null;
+
+    const vh = window.innerHeight || 800;
+    const halfOffset = getHalfOffset();
+    const currentOffset = Math.max(0, drag.baseOffset + (drag.lastY - drag.startY));
+
+    el.style.transition = '';
+    el.style.transform = '';
+
+    // Fast upward flick or dragged past midpoint -> snap to fullscreen
+    if (drag.velocityY < -0.45 || (!expanded && currentOffset < halfOffset - 45)) {
+      setExpanded(true);
+      return;
+    }
+
+    // Fast downward flick or dragged well below half -> close
+    if (drag.velocityY > 0.65 || currentOffset > halfOffset + vh * 0.22) {
+      dismiss();
+      return;
+    }
+
+    // Downward pull from fullscreen -> collapse back to half
+    if (expanded && currentOffset > 65) {
+      setExpanded(false);
+      return;
+    }
+  };
+
+  const translateY = closing ? '100%' : expanded ? '0px' : '34dvh';
 
   return (
-    <div className="fixed inset-0 z-40 flex flex-col justify-end bg-obsidian/40 backdrop-blur-[3px]">
+    <div
+      className={`fixed inset-0 z-40 flex flex-col justify-end bg-obsidian/40 backdrop-blur-[3px] transition-opacity duration-250 ${
+        closing ? 'opacity-0 pointer-events-none' : 'ios-backdrop-in'
+      }`}
+    >
       {/* Tap outside to dismiss */}
       <button
         type="button"
         aria-label="Dismiss Add Meal"
-        onClick={onClose}
+        onClick={dismiss}
         className="flex-1 w-full cursor-default"
       />
 
-      {/* Draggable Instagram/TikTok-style iOS Bottom Sheet */}
+      {/* 60fps GPU-accelerated iOS Sheet Slider */}
       <div
-        className={`sheet-slide-up w-full max-w-[412px] mx-auto bg-frost rounded-t-[32px] flex flex-col shadow-[0_-16px_48px_-16px_rgba(0,0,0,0.3)] border-t border-white/60 overflow-hidden ${
-          dragging ? '' : 'transition-[height] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]'
+        ref={sheetRef}
+        className={`ios-sheet-spring fixed bottom-0 left-0 right-0 h-[100dvh] w-full max-w-[412px] mx-auto bg-frost flex flex-col shadow-[0_-16px_48px_-16px_rgba(0,0,0,0.3)] border-t border-white/60 overflow-hidden ${
+          expanded ? 'rounded-t-none' : 'rounded-t-[32px]'
         }`}
-        style={{ height: `${sheetHeightVh}dvh` }}
+        style={{ transform: `translate3d(0, ${translateY}, 0)` }}
       >
         {/* Drag Handle & Header Zone */}
         <div
-          onPointerDown={onDragStart}
-          onPointerMove={onDragMove}
-          onPointerUp={onDragEnd}
-          onPointerCancel={onDragEnd}
-          className="px-4 pt-2.5 pb-2.5 shrink-0 touch-none cursor-grab active:cursor-grabbing select-none"
+          onPointerDown={onPointerDown}
+          onPointerMove={onPointerMove}
+          onPointerUp={onPointerUp}
+          onPointerCancel={onPointerUp}
+          className={`px-4 pb-2.5 shrink-0 touch-none cursor-grab active:cursor-grabbing select-none ${
+            expanded ? 'pt-[max(0.75rem,env(safe-area-inset-top))]' : 'pt-2.5'
+          }`}
         >
-          <div className="w-11 h-1.5 rounded-full bg-slate-300 mx-auto mb-3" />
+          <button
+            type="button"
+            aria-label={expanded ? 'Collapse sheet' : 'Expand sheet'}
+            onPointerDown={e => e.stopPropagation()}
+            onClick={() => setExpanded(v => !v)}
+            className="block w-12 h-1.5 rounded-full bg-slate-300 mx-auto mb-3 active:bg-slate-400 transition"
+          />
           <div className="flex items-center justify-between">
             <h2 className="text-[20px] font-extrabold tracking-tight text-obsidian leading-none pl-0.5">
               Add Meal
@@ -102,9 +164,9 @@ export function AddMealHubScreen({
             <button
               type="button"
               onPointerDown={e => e.stopPropagation()}
-              onClick={onClose}
+              onClick={dismiss}
               aria-label="Close Add Meal"
-              className="w-8 h-8 rounded-full bg-white border border-slate-900/5 shadow-xs flex items-center justify-center text-obsidian active:scale-95 transition"
+              className="w-8 h-8 rounded-full bg-white border border-slate-900/5 shadow-xs flex items-center justify-center text-obsidian active:scale-90 transition"
             >
               <X className="w-4 h-4 stroke-[2.4]" />
             </button>
@@ -112,14 +174,17 @@ export function AddMealHubScreen({
         </div>
 
         {/* Scrollable Sheet Content */}
-        <div className="flex-1 overflow-y-auto phone-scroll px-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] space-y-3">
+        <div className="flex-1 overflow-y-auto phone-scroll px-4 pb-[max(2rem,env(safe-area-inset-bottom))] space-y-3">
           {/* Direct Search Shortcut (auto-focuses Search input on open) */}
           <button
             onClick={() => {
-              onClose();
-              onOpenSearch();
+              setClosing(true);
+              window.setTimeout(() => {
+                onClose();
+                onOpenSearch();
+              }, 160);
             }}
-            className="w-full px-3.5 py-3 rounded-2xl bg-white shadow-xs border border-slate-900/5 flex items-center gap-2.5 text-left active:scale-[0.99] transition"
+            className="w-full px-3.5 py-3 rounded-2xl bg-white shadow-xs border border-slate-900/5 flex items-center gap-2.5 text-left active:scale-[0.98] transition"
           >
             <Search className="w-4 h-4 text-slate-400 shrink-0" />
             <span className="text-[13px] font-medium text-slate-400">
@@ -193,8 +258,11 @@ export function AddMealHubScreen({
                 </h3>
                 <button
                   onClick={() => {
-                    onClose();
-                    onOpenSearch();
+                    setClosing(true);
+                    window.setTimeout(() => {
+                      onClose();
+                      onOpenSearch();
+                    }, 160);
                   }}
                   className="text-[11px] font-bold text-cobalt"
                 >

@@ -696,8 +696,8 @@ export function HomeScreen({
       {/* Dedicated Full-Screen Recommended Meals & Recipes Page (not in navbar) */}
       {showRecipesPage &&
         createPortal(
-          <div className="fixed inset-0 z-[65] bg-frost flex flex-col">
-            <div className="w-full max-w-[412px] mx-auto h-full flex flex-col">
+          <div className="ios-backdrop-in fixed inset-0 z-[65] bg-frost flex flex-col">
+            <div className="sheet-slide-up w-full max-w-[412px] mx-auto h-full flex flex-col">
               {/* Top Header */}
               <div className="px-4 pt-[max(1rem,env(safe-area-inset-top))] pb-3 flex items-center justify-between shrink-0 border-b border-slate-200/60 bg-frost">
                 <div>
@@ -841,17 +841,17 @@ export function HomeScreen({
           document.body
         )}
 
-      {/* Real Recipe Details Modal (Portaled to body so it never bugs or shifts) */}
+      {/* Real Recipe Details Modal (Smooth Fullscreen iOS Sheet) */}
       {activeRecipe &&
         createPortal(
           <div
-            className="fixed inset-0 z-[80] flex items-end md:items-center justify-center bg-obsidian/45 backdrop-blur-sm"
+            className="ios-backdrop-in fixed inset-0 z-[80] flex items-end md:items-center justify-center bg-obsidian/45 backdrop-blur-sm"
             onClick={() => setActiveRecipe(null)}
           >
-          <div
-            onClick={e => e.stopPropagation()}
-            className="sheet-slide-up w-full max-w-[412px] max-h-[86dvh] bg-white rounded-t-[30px] md:rounded-[30px] overflow-hidden flex flex-col shadow-2xl"
-          >
+            <div
+              onClick={e => e.stopPropagation()}
+              className="sheet-slide-up w-full max-w-[412px] h-[100dvh] md:h-[90dvh] bg-white md:rounded-[30px] overflow-hidden flex flex-col shadow-2xl"
+            >
             <div className="relative h-48 w-full bg-slate-100 shrink-0">
               <img
                 src={activeRecipe.imageUrl}
@@ -973,7 +973,7 @@ export function HomeScreen({
       {activeFood &&
         createPortal(
           <div
-            className="fixed inset-0 z-[80] flex items-end md:items-center justify-center bg-obsidian/45 backdrop-blur-sm"
+            className="ios-backdrop-in fixed inset-0 z-[80] flex items-end md:items-center justify-center bg-obsidian/45 backdrop-blur-sm"
             onClick={() => setActiveFood(null)}
           >
           <div

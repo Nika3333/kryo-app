@@ -239,17 +239,53 @@ body,
 
 @keyframes sheetSlideUp {
   0% {
-    opacity: 0;
-    transform: translateY(28px);
+    opacity: 0.4;
+    transform: translate3d(0, 42px, 0);
   }
   100% {
     opacity: 1;
-    transform: translateY(0);
+    transform: translate3d(0, 0, 0);
   }
 }
 
 .sheet-slide-up {
-  animation: sheetSlideUp 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
+  will-change: transform, opacity;
+  animation: sheetSlideUp 0.34s cubic-bezier(0.32, 0.72, 0, 1) both;
+}
+
+@keyframes iosBackdropIn {
+  0% {
+    opacity: 0;
+  }
+  100% {
+    opacity: 1;
+  }
+}
+
+.ios-backdrop-in {
+  animation: iosBackdropIn 0.24s cubic-bezier(0.32, 0.72, 0, 1) both;
+}
+
+@keyframes iosModalPop {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 16px, 0) scale(0.95);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+.ios-modal-pop {
+  will-change: transform, opacity;
+  animation: iosModalPop 0.28s cubic-bezier(0.32, 0.72, 0, 1) both;
+}
+
+/* Smooth GPU-friendly sheet slider spring */
+.ios-sheet-spring {
+  transition: transform 0.36s cubic-bezier(0.32, 0.72, 0, 1), border-radius 0.28s cubic-bezier(0.32, 0.72, 0, 1);
+  will-change: transform;
 }
 
 /* Smooth iOS-inspired mode crossfade/scale */
