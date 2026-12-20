@@ -1,5 +1,6 @@
 import { Heart, Pencil, Plus, Sparkles, Trash2, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { kryoApi } from '../api/client';
 import type { DailyLogsResponse, FoodItem, MealLog, ScreenId, WeeklyDaySummary } from '../types';
 import { APP_VERSION } from '../version';
@@ -126,6 +127,8 @@ export function HomeScreen({
   };
   const [activeRecipe, setActiveRecipe] = useState<RealRecipe | null>(null);
   const [activeFood, setActiveFood] = useState<FoodItem | null>(null);
+  const [showRecipesPage, setShowRecipesPage] = useState(false);
+  const [recipesFilter, setRecipesFilter] = useState<'all' | 'human' | 'ai'>('all');
 
   useEffect(() => {
     kryoApi
@@ -548,9 +551,18 @@ export function HomeScreen({
         </div>
       </div>
 
-      {/* Recommended Meals with Real Food Photos & Tappable Recipe Details */}
+      {/* Recommended Meals with Real Food Photos & Dedicated Recipes Browser */}
       <div className="space-y-2 pt-0.5">
-        <h3 className="text-sm font-extrabold text-obsidian px-1">Recommended</h3>
+        <div className="flex items-center justify-between px-1">
+          <h3 className="text-sm font-extrabold text-obsidian">Recommended</h3>
+          <button
+            type="button"
+            onClick={() => setShowRecipesPage(true)}
+            className="liquid-glass-btn text-[11px] font-bold px-3 py-1 rounded-full active:scale-95 transition"
+          >
+            See all
+          </button>
+        </div>
         {recipes.length > 0 ? (
           <div className="flex gap-2.5 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
             {recipes.map(recipe => (
@@ -626,12 +638,161 @@ export function HomeScreen({
         )}
       </div>
 
-      {/* Real Recipe Details Modal */}
-      {activeRecipe && (
-        <div
-          className="fixed inset-0 z-[60] flex items-end md:items-center justify-center bg-obsidian/45 backdrop-blur-sm"
-          onClick={() => setActiveRecipe(null)}
-        >
+      {/* Dedicated Full-Screen Recommended Meals & Recipes Page (not in navbar) */}
+      {showRecipesPage &&
+        createPortal(
+          <div className="fixed inset-0 z-[65] bg-frost flex flex-col">
+            <div className="w-full max-w-[412px] mx-auto h-full flex flex-col">
+              {/* Top Header */}
+              <div className="px-4 pt-[max(1rem,env(safe-area-inset-top))] pb-3 flex items-center justify-between shrink-0 border-b border-slate-200/60 bg-frost">
+                <div>
+                  <h2 className="text-[20px] font-extrabold tracking-tight text-obsidian leading-tight">
+                    Recommended
+                  </h2>
+                  <p className="text-[11px] text-slate-400 font-medium tabular-nums">
+                    {remaining.kcal} kcal · {remaining.protein}g protein left today
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowRecipesPage(false)}
+                  aria-label="Close Recommended"
+                  className="w-9 h-9 rounded-full bg-white border border-slate-900/5 shadow-xs flex items-center justify-center text-obsidian active:scale-95 transition"
+                >
+                  <X className="w-4 h-4 stroke-[2.4]" />
+                </button>
+              </div>
+
+              {/* Filter Pills */}
+              <div className="px-4 pt-3 pb-2 shrink-0">
+                <div className="grid grid-cols-3 gap-1 p-1 rounded-full bg-white shadow-xs">
+                  {(
+                    [
+                      { id: 'all', label: 'All' },
+                      { id: 'human', label: 'Chef Recipes' },
+                      { id: 'ai', label: 'AI Picks' }
+                    ] as const
+                  ).map(opt => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => setRecipesFilter(opt.id)}
+                      className={`py-1.5 rounded-full text-xs font-bold transition ${
+                        recipesFilter === opt.id
+                          ? 'bg-cobalt text-white shadow-xs'
+                          : 'text-slate-500'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Scrollable Grid */}
+              <div className="flex-1 overflow-y-auto phone-scroll px-4 pb-[max(2rem,env(safe-area-inset-bottom))] pt-2 space-y-4">
+                {(recipesFilter === 'all' || recipesFilter === 'ai') && recommended.length > 0 && (
+                  <div className="space-y-2">
+                    <div className="flex items-center gap-1.5 px-1">
+                      <Sparkles className="w-3.5 h-3.5 text-violet-500" />
+                      <h3 className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                        Matched for your macros
+                      </h3>
+                    </div>
+                    <div className="space-y-2">
+                      {recommended.map(food => (
+                        <div
+                          key={food.id}
+                          className="segment-card p-3 flex items-center justify-between gap-2.5"
+                        >
+                          <button
+                            type="button"
+                            onClick={() => setActiveFood(food)}
+                            className="flex items-center gap-3 min-w-0 flex-1 text-left"
+                          >
+                            <FoodBadge art={food.art} name={food.name} sizeClass="w-11 h-11" iconSize="text-xl" />
+                            <div className="min-w-0 flex-1 space-y-1">
+                              <div className="flex items-center gap-1.5 min-w-0">
+                                <span className="text-[13px] font-bold text-obsidian truncate">
+                                  {food.name.split(',')[0]}
+                                </span>
+                                <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md bg-violet-50 text-violet-600 text-[9px] font-extrabold leading-none shrink-0">
+                                  <Sparkles className="w-2.5 h-2.5" />
+                                  AI
+                                </span>
+                              </div>
+                              <div className="flex items-center gap-1.5 text-[10px] font-semibold tabular-nums">
+                                <span className="text-orange-600">{food.kcal} kcal</span>
+                                <span className="text-emerald-600">{food.p}g P</span>
+                                <span className="text-yellow-600">{food.c}g C</span>
+                                <span className="text-orange-500">{food.f}g F</span>
+                              </div>
+                            </div>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => onQuickLogFood(food)}
+                            className="w-8 h-8 rounded-full bg-cobalt text-white flex items-center justify-center shrink-0 active:scale-90 transition shadow-xs"
+                          >
+                            <Plus className="w-4 h-4 stroke-[2.5]" />
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {(recipesFilter === 'all' || recipesFilter === 'human') && recipes.length > 0 && (
+                  <div className="space-y-2">
+                    <h3 className="text-[11px] font-bold uppercase tracking-wider text-slate-400 px-1">
+                      Human Recipes
+                    </h3>
+                    <div className="grid grid-cols-2 gap-2.5">
+                      {recipes.map(recipe => (
+                        <button
+                          key={recipe.id}
+                          type="button"
+                          onClick={() => setActiveRecipe(recipe)}
+                          className="segment-card overflow-hidden text-left active:scale-[0.98] transition-transform"
+                        >
+                          <div className="relative h-28 w-full bg-slate-100 overflow-hidden">
+                            <img
+                              src={recipe.imageUrl}
+                              alt={recipe.name}
+                              loading="lazy"
+                              className="w-full h-full object-cover"
+                            />
+                            <span className="absolute top-1.5 right-1.5 px-2 py-0.5 rounded-full bg-black/55 backdrop-blur-sm text-white text-[9.5px] font-bold tabular-nums">
+                              {recipe.kcal} kcal
+                            </span>
+                          </div>
+                          <div className="p-2.5 space-y-1">
+                            <div className="text-[12.5px] font-bold text-obsidian line-clamp-2 leading-tight">
+                              {recipe.name}
+                            </div>
+                            <div className="flex items-center justify-between text-[10px] text-slate-400 font-semibold tabular-nums">
+                              <span>{recipe.area}</span>
+                              <span className="text-emerald-600">{recipe.p}g P</span>
+                            </div>
+                          </div>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>,
+          document.body
+        )}
+
+      {/* Real Recipe Details Modal (Portaled to body so it never bugs or shifts) */}
+      {activeRecipe &&
+        createPortal(
+          <div
+            className="fixed inset-0 z-[80] flex items-end md:items-center justify-center bg-obsidian/45 backdrop-blur-sm"
+            onClick={() => setActiveRecipe(null)}
+          >
           <div
             onClick={e => e.stopPropagation()}
             className="sheet-slide-up w-full max-w-[412px] max-h-[86dvh] bg-white rounded-t-[30px] md:rounded-[30px] overflow-hidden flex flex-col shadow-2xl"
@@ -738,15 +899,17 @@ export function HomeScreen({
               </button>
             </div>
           </div>
-        </div>
-      )}
+          </div>,
+          document.body
+        )}
 
-      {/* Recommended Food Quick Details Modal */}
-      {activeFood && (
-        <div
-          className="fixed inset-0 z-[60] flex items-end md:items-center justify-center bg-obsidian/45 backdrop-blur-sm"
-          onClick={() => setActiveFood(null)}
-        >
+      {/* Recommended Food Quick Details Modal (Portaled to body) */}
+      {activeFood &&
+        createPortal(
+          <div
+            className="fixed inset-0 z-[80] flex items-end md:items-center justify-center bg-obsidian/45 backdrop-blur-sm"
+            onClick={() => setActiveFood(null)}
+          >
           <div
             onClick={e => e.stopPropagation()}
             className="sheet-slide-up w-full max-w-[412px] bg-white rounded-t-[30px] md:rounded-[30px] p-5 pb-[max(1.5rem,env(safe-area-inset-bottom))] space-y-4 shadow-2xl"
@@ -802,7 +965,8 @@ export function HomeScreen({
               Log {activeFood.serving}
             </button>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
 
       {/* Selected Day Nutrition & Meals Bubble Modal (does NOT change Home date) */}
@@ -931,12 +1095,13 @@ export function HomeScreen({
         );
       })()}
 
-      {/* Edit Logged Meal Modal */}
-      {editingMeal && (
-        <div
-          className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-obsidian/45 backdrop-blur-sm"
-          onClick={() => setEditingMeal(null)}
-        >
+      {/* Edit Logged Meal Modal (Portaled to body) */}
+      {editingMeal &&
+        createPortal(
+          <div
+            className="fixed inset-0 z-[80] flex items-center justify-center p-4 bg-obsidian/45 backdrop-blur-sm"
+            onClick={() => setEditingMeal(null)}
+          >
           <div
             onClick={e => e.stopPropagation()}
             className="ios-fade-up w-full max-w-[360px] rounded-[28px] bg-white p-5 space-y-3.5 shadow-2xl"
@@ -1023,7 +1188,8 @@ export function HomeScreen({
               {savingEdit ? 'Saving...' : 'Save Meal'}
             </button>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
     </div>
   );
