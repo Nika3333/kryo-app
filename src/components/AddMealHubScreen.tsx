@@ -1,22 +1,43 @@
-import { ChevronRight, Plus, ScanLine, Search, Sparkles, X } from 'lucide-react';
+import { Calendar, ChevronRight, Plus, ScanLine, Search, Sparkles, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { kryoApi } from '../api/client';
 import type { FoodItem, ScreenId } from '../types';
 import { FoodBadge } from './FoodBadge';
 
 interface AddMealHubScreenProps {
+  selectedDate: string;
+  todayStr: string;
+  onSelectDate: (date: string) => void;
   onClose: () => void;
   onNavigate: (screen: ScreenId) => void;
   onOpenSearch: () => void;
   onQuickLogFood: (food: FoodItem) => void;
 }
 
+function getOffsetDate(baseIso: string, deltaDays: number): string {
+  const d = new Date(`${baseIso}T12:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + deltaDays);
+  return d.toISOString().slice(0, 10);
+}
+
+function formatShortDate(iso: string): string {
+  const d = new Date(`${iso}T12:00:00Z`);
+  return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', timeZone: 'UTC' });
+}
+
 export function AddMealHubScreen({
+  selectedDate,
+  todayStr,
+  onSelectDate,
   onClose,
   onNavigate,
   onOpenSearch,
   onQuickLogFood
 }: AddMealHubScreenProps) {
+  const yesterdayStr = getOffsetDate(todayStr, -1);
+  const isToday = selectedDate === todayStr;
+  const isYesterday = selectedDate === yesterdayStr;
+  const isCustomDate = !isToday && !isYesterday;
   const [recentFoods, setRecentFoods] = useState<FoodItem[]>([]);
   const [expanded, setExpanded] = useState(false);
   const [closing, setClosing] = useState(false);
@@ -175,6 +196,54 @@ export function AddMealHubScreen({
 
         {/* Scrollable Sheet Content */}
         <div className="flex-1 overflow-y-auto phone-scroll px-4 pb-[max(2rem,env(safe-area-inset-bottom))] space-y-3">
+          {/* Log Date Picker: Today / Yesterday / Any Date */}
+          <div className="space-y-1.5">
+            <div className="grid grid-cols-3 gap-1 p-1 rounded-full bg-white border border-slate-900/5 shadow-xs">
+              <button
+                type="button"
+                onClick={() => onSelectDate(todayStr)}
+                className={`py-1.5 rounded-full text-[11.5px] font-bold transition active:scale-95 ${
+                  isToday ? 'bg-cobalt text-white shadow-xs' : 'text-slate-500'
+                }`}
+              >
+                Today
+              </button>
+              <button
+                type="button"
+                onClick={() => onSelectDate(yesterdayStr)}
+                className={`py-1.5 rounded-full text-[11.5px] font-bold transition active:scale-95 ${
+                  isYesterday ? 'bg-cobalt text-white shadow-xs' : 'text-slate-500'
+                }`}
+              >
+                Yesterday
+              </button>
+              <label
+                className={`relative py-1.5 rounded-full text-[11.5px] font-bold transition flex items-center justify-center gap-1 cursor-pointer active:scale-95 ${
+                  isCustomDate ? 'bg-cobalt text-white shadow-xs' : 'text-slate-500'
+                }`}
+              >
+                <Calendar className="w-3 h-3 shrink-0" />
+                <span className="truncate">
+                  {isCustomDate ? formatShortDate(selectedDate) : 'Pick Date'}
+                </span>
+                <input
+                  type="date"
+                  max={todayStr}
+                  value={selectedDate}
+                  onChange={e => {
+                    if (e.target.value) onSelectDate(e.target.value);
+                  }}
+                  className="absolute inset-0 opacity-0 w-full h-full cursor-pointer"
+                />
+              </label>
+            </div>
+            {!isToday && (
+              <div className="px-2 text-[11px] font-semibold text-cobalt text-center">
+                Logging to {isYesterday ? 'Yesterday' : formatShortDate(selectedDate)}
+              </div>
+            )}
+          </div>
+
           {/* Direct Search Shortcut (auto-focuses Search input on open) */}
           <button
             onClick={() => {

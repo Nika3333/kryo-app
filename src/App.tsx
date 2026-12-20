@@ -174,7 +174,7 @@ export default function App() {
       });
       setDaily(updated);
       refreshWeekStrip();
-      showToast(`Logged ${food.name}`);
+      showToast(selectedDate === todayStr ? `Logged ${food.name}` : `Logged ${food.name} (${selectedDate})`);
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Failed to log meal');
     }
@@ -582,6 +582,9 @@ export default function App() {
           {/* Add Meal Slide-Up Sheet Overlay */}
           {addMealOpen && (
             <AddMealHubScreen
+              selectedDate={selectedDate}
+              todayStr={todayStr}
+              onSelectDate={handleSelectDate}
               onClose={() => setAddMealOpen(false)}
               onNavigate={handleNavigate}
               onOpenSearch={handleOpenSearch}
