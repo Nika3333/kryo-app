@@ -1,8 +1,8 @@
-import { ChevronLeft, ChevronRight, Flame, Plus, X } from 'lucide-react';
+import { Check, ChevronLeft, ChevronRight, Flame, Pencil, Plus, Trash2, X } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { kryoApi } from '../api/client';
-import type { DailyLogsResponse, ExpenditureAnalytics, UserProfile, WeeklyDaySummary } from '../types';
+import type { DailyLogsResponse, ExpenditureAnalytics, MealLog, UserProfile, WeeklyDaySummary } from '../types';
 import { FoodBadge } from './FoodBadge';
 
 interface StatisticsScreenProps {
@@ -49,6 +49,10 @@ export function StatisticsScreen({
   const [loggingWeight, setLoggingWeight] = useState(false);
   const [selectedDay, setSelectedDay] = useState<DailyLogsResponse | null>(null);
   const [loadingDay, setLoadingDay] = useState(false);
+  const [editingMeal, setEditingMeal] = useState<MealLog | null>(null);
+  const [editDraft, setEditDraft] = useState({ name: '', grams: '', kcal: '', p: '', c: '', f: '' });
+  const [savingEdit, setSavingEdit] = useState(false);
+  const [deletingMealId, setDeletingMealId] = useState<string | null>(null);
   const [graphRange, setGraphRange] = useState<'day' | 'week' | 'month'>('week');
   const [todayHourly, setTodayHourly] = useState<Array<{ label: string; kcal: number }>>([]);
 
@@ -81,6 +85,7 @@ export function StatisticsScreen({
   const openCalendarDay = async (dateStr: string) => {
     if (loadingDay) return;
     setLoadingDay(true);
+    setEditingMeal(null);
     try {
       const res = await kryoApi.getDailyLogs(dateStr);
       setSelectedDay(res);
@@ -88,6 +93,87 @@ export function StatisticsScreen({
       onToast('Could not load that day');
     } finally {
       setLoadingDay(false);
+    }
+  };
+
+  const startEditDayMeal = (meal: MealLog) => {
+    setEditingMeal(meal);
+    setEditDraft({
+      name: meal.name,
+      grams: String(meal.grams),
+      kcal: String(meal.kcal),
+      p: String(meal.p),
+      c: String(meal.c),
+      f: String(meal.f)
+    });
+  };
+
+  const handleEditDayGrams = (nextRaw: string) => {
+    if (!editingMeal) return;
+    const baseGrams = Number(editingMeal.grams);
+    const nextGrams = Number(nextRaw);
+    if (
+      nextRaw.trim() === '' ||
+      !Number.isFinite(nextGrams) ||
+      nextGrams < 0 ||
+      !Number.isFinite(baseGrams) ||
+      baseGrams <= 0
+    ) {
+      setEditDraft(prev => ({ ...prev, grams: nextRaw }));
+      return;
+    }
+    const factor = nextGrams / baseGrams;
+    const round1 = (n: number) => String(Math.round(n * 10) / 10);
+    setEditDraft(prev => ({
+      ...prev,
+      grams: nextRaw,
+      kcal: String(Math.round(editingMeal.kcal * factor)),
+      p: round1(editingMeal.p * factor),
+      c: round1(editingMeal.c * factor),
+      f: round1(editingMeal.f * factor)
+    }));
+  };
+
+  const saveEditDayMeal = async () => {
+    if (!selectedDay || !editingMeal) return;
+    setSavingEdit(true);
+    try {
+      const fresh = await kryoApi.updateMeal(
+        editingMeal.id,
+        {
+          name: editDraft.name.trim() || editingMeal.name,
+          grams: Number(editDraft.grams) || editingMeal.grams,
+          kcal: Number(editDraft.kcal) || 0,
+          p: Number(editDraft.p) || 0,
+          c: Number(editDraft.c) || 0,
+          f: Number(editDraft.f) || 0
+        },
+        selectedDay.date
+      );
+      setSelectedDay(fresh);
+      setEditingMeal(null);
+      onApplyCheckInSuccess().catch(() => {});
+      onToast('Meal updated');
+    } catch {
+      onToast('Could not update meal');
+    } finally {
+      setSavingEdit(false);
+    }
+  };
+
+  const deleteDayMeal = async (mealId: string) => {
+    if (!selectedDay || deletingMealId) return;
+    setDeletingMealId(mealId);
+    try {
+      const fresh = await kryoApi.deleteMeal(mealId, selectedDay.date);
+      setSelectedDay(fresh);
+      if (editingMeal?.id === mealId) setEditingMeal(null);
+      onApplyCheckInSuccess().catch(() => {});
+      onToast('Meal deleted');
+    } catch {
+      onToast('Could not delete meal');
+    } finally {
+      setDeletingMealId(null);
     }
   };
   const [graphStyle, setGraphStyle] = useState<GraphStyle>(readSavedGraphStyle);
@@ -886,25 +972,127 @@ export function StatisticsScreen({
                   </div>
                 ) : (
                   <div className="space-y-2">
-                    {selectedDay.meals.map(m => (
-                      <div
-                        key={m.id}
-                        className="p-2.5 rounded-2xl bg-frost flex items-center justify-between gap-2.5 text-xs"
-                      >
-                        <div className="flex items-center gap-2.5 min-w-0">
-                          <FoodBadge art={m.art} name={m.name} sizeClass="w-9 h-9" iconSize="text-lg" />
-                          <div className="min-w-0">
-                            <div className="font-bold text-obsidian truncate">{m.name}</div>
-                            <div className="text-[10px] text-slate-400 tabular-nums">
-                              {m.time} · {m.grams}g
+                    {selectedDay.meals.map(m => {
+                      const isEditing = editingMeal?.id === m.id;
+                      return (
+                        <div key={m.id} className="p-2.5 rounded-2xl bg-frost space-y-2 text-xs">
+                          {isEditing ? (
+                            <div className="space-y-2">
+                              <input
+                                type="text"
+                                value={editDraft.name}
+                                onChange={e => setEditDraft(prev => ({ ...prev, name: e.target.value }))}
+                                className="w-full px-3 py-2 rounded-xl bg-white font-bold text-obsidian focus:outline-none focus:ring-2 focus:ring-cobalt/30"
+                              />
+                              <div className="grid grid-cols-2 gap-1.5 tabular-nums">
+                                <label className="block space-y-0.5">
+                                  <span className="text-[9.5px] font-bold text-slate-400 px-1">
+                                    Grams · auto
+                                  </span>
+                                  <input
+                                    type="text"
+                                    inputMode="decimal"
+                                    value={editDraft.grams}
+                                    onChange={e => handleEditDayGrams(e.target.value)}
+                                    className="w-full px-2.5 py-1.5 rounded-xl bg-white font-bold text-obsidian focus:outline-none"
+                                  />
+                                </label>
+                                <label className="block space-y-0.5">
+                                  <span className="text-[9.5px] font-bold text-orange-600 px-1">
+                                    Calories
+                                  </span>
+                                  <input
+                                    type="text"
+                                    inputMode="decimal"
+                                    value={editDraft.kcal}
+                                    onChange={e => setEditDraft(prev => ({ ...prev, kcal: e.target.value }))}
+                                    className="w-full px-2.5 py-1.5 rounded-xl bg-orange-50 font-bold text-orange-700 focus:outline-none"
+                                  />
+                                </label>
+                              </div>
+                              <div className="grid grid-cols-3 gap-1.5 tabular-nums">
+                                <input
+                                  type="text"
+                                  inputMode="decimal"
+                                  value={editDraft.p}
+                                  onChange={e => setEditDraft(prev => ({ ...prev, p: e.target.value }))}
+                                  placeholder="P"
+                                  aria-label="Protein grams"
+                                  className="px-2 py-1.5 rounded-xl bg-emerald-50 font-bold text-emerald-700 text-center focus:outline-none"
+                                />
+                                <input
+                                  type="text"
+                                  inputMode="decimal"
+                                  value={editDraft.c}
+                                  onChange={e => setEditDraft(prev => ({ ...prev, c: e.target.value }))}
+                                  placeholder="C"
+                                  aria-label="Carbs grams"
+                                  className="px-2 py-1.5 rounded-xl bg-yellow-50 font-bold text-yellow-700 text-center focus:outline-none"
+                                />
+                                <input
+                                  type="text"
+                                  inputMode="decimal"
+                                  value={editDraft.f}
+                                  onChange={e => setEditDraft(prev => ({ ...prev, f: e.target.value }))}
+                                  placeholder="F"
+                                  aria-label="Fat grams"
+                                  className="px-2 py-1.5 rounded-xl bg-orange-50 font-bold text-orange-700 text-center focus:outline-none"
+                                />
+                              </div>
+                              <div className="flex items-center justify-end gap-1.5">
+                                <button
+                                  type="button"
+                                  onClick={() => setEditingMeal(null)}
+                                  className="px-3 py-1.5 rounded-full bg-white text-slate-600 text-[11px] font-bold active:scale-95 transition"
+                                >
+                                  Cancel
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={savingEdit}
+                                  onClick={saveEditDayMeal}
+                                  className="inline-flex items-center gap-1 px-3.5 py-1.5 rounded-full bg-cobalt text-white text-[11px] font-bold active:scale-95 transition disabled:opacity-50"
+                                >
+                                  <Check className="w-3 h-3 stroke-[2.5]" />
+                                  <span>{savingEdit ? 'Saving...' : 'Save'}</span>
+                                </button>
+                              </div>
                             </div>
-                          </div>
+                          ) : (
+                            <div className="flex items-center justify-between gap-2">
+                              <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                                <FoodBadge art={m.art} name={m.name} sizeClass="w-9 h-9" iconSize="text-lg" />
+                                <div className="min-w-0 flex-1">
+                                  <div className="font-bold text-obsidian truncate">{m.name}</div>
+                                  <div className="text-[10px] text-slate-400 tabular-nums">
+                                    {m.time} · {m.grams}g · <span className="font-bold text-obsidian">{m.kcal} kcal</span>
+                                  </div>
+                                </div>
+                              </div>
+                              <div className="flex items-center gap-1 shrink-0">
+                                <button
+                                  type="button"
+                                  onClick={() => startEditDayMeal(m)}
+                                  aria-label="Edit meal"
+                                  className="w-7 h-7 rounded-lg bg-white text-slate-600 flex items-center justify-center shadow-xs active:scale-90 transition"
+                                >
+                                  <Pencil className="w-3.5 h-3.5" />
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={deletingMealId === m.id}
+                                  onClick={() => deleteDayMeal(m.id)}
+                                  aria-label="Delete meal"
+                                  className="w-7 h-7 rounded-lg bg-rose-50 text-rose-500 flex items-center justify-center active:scale-90 transition disabled:opacity-50"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              </div>
+                            </div>
+                          )}
                         </div>
-                        <span className="font-extrabold text-obsidian tabular-nums shrink-0">
-                          {m.kcal} kcal
-                        </span>
-                      </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 )}
 
