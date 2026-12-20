@@ -122,9 +122,11 @@ export const kryoApi = {
     time?: string;
     logDate?: string;
   }) {
+    const now = new Date();
+    const localTime = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
     return request<DailyLogsResponse>('/v1/logs/daily', {
       method: 'POST',
-      body: JSON.stringify(payload)
+      body: JSON.stringify({ ...payload, time: payload.time || localTime })
     });
   },
 
