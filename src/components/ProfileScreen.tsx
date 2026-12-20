@@ -1,5 +1,6 @@
-import { Camera, ChevronLeft, ChevronRight, Eye, EyeOff, LifeBuoy, Lock, LogOut, MessageCircle, Moon, Send, Sparkles, Sun, Trash2 } from 'lucide-react';
+import { Bell, Camera, ChevronLeft, ChevronRight, Eye, EyeOff, LifeBuoy, Lock, LogOut, MessageCircle, Moon, Plus, Send, Sparkles, Sun, Trash2 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { kryoApi } from '../api/client';
 import type { UserProfile } from '../types';
 import { APP_VERSION } from '../version';
@@ -117,6 +118,43 @@ export function ProfileScreen({
     }
   });
   const [cropSrc, setCropSrc] = useState<string | null>(null);
+  const [notificationsOpen, setNotificationsOpen] = useState(false);
+  const [notifPermission, setNotifPermission] = useState<string>(() => {
+    try {
+      return typeof Notification !== 'undefined' ? Notification.permission : 'unsupported';
+    } catch {
+      return 'unsupported';
+    }
+  });
+  const [notifPrefs, setNotifPrefs] = useState<{
+    supportAlerts: boolean;
+    mealRemindersEnabled: boolean;
+    reminders: Array<{ id: string; time: string; label: string }>;
+  }>(() => {
+    const fallback = {
+      supportAlerts: true,
+      mealRemindersEnabled: true,
+      reminders: [
+        { id: 'r-breakfast', time: '09:00', label: 'Breakfast' },
+        { id: 'r-lunch', time: '14:00', label: 'Lunch' },
+        { id: 'r-dinner', time: '19:30', label: 'Dinner' }
+      ]
+    };
+    try {
+      const raw = localStorage.getItem('nutricio_notifications_v1');
+      if (!raw) return fallback;
+      const parsed = JSON.parse(raw);
+      return {
+        supportAlerts: parsed.supportAlerts !== false,
+        mealRemindersEnabled: parsed.mealRemindersEnabled !== false,
+        reminders: Array.isArray(parsed.reminders) ? parsed.reminders : fallback.reminders
+      };
+    } catch {
+      return fallback;
+    }
+  });
+  const [newReminderTime, setNewReminderTime] = useState('17:00');
+  const [newReminderLabel, setNewReminderLabel] = useState('');
   const [supportOpen, setSupportOpen] = useState(false);
   const [supportCategory, setSupportCategory] = useState('Bug Report');
   const [supportMessage, setSupportMessage] = useState('');
@@ -155,6 +193,7 @@ export function ProfileScreen({
   const [activeChatTicket, setActiveChatTicket] = useState<{
     id: string;
     category: string;
+    message: string;
     status: string;
     userName?: string;
     userEmail?: string;
@@ -187,6 +226,28 @@ export function ProfileScreen({
             if (prev.length === next.length && prev[prev.length - 1]?.id === next[next.length - 1]?.id) {
               return prev;
             }
+            const newest = next[next.length - 1];
+            const isFromOther =
+              newest &&
+              (activeChatTicket.asAdmin
+                ? newest.senderRole === 'user'
+                : newest.senderRole === 'admin');
+            if (
+              prev.length > 0 &&
+              isFromOther &&
+              notifPrefs.supportAlerts &&
+              typeof Notification !== 'undefined' &&
+              Notification.permission === 'granted'
+            ) {
+              try {
+                new Notification(`${newest.senderName} · Support`, {
+                  body: newest.text.slice(0, 120),
+                  icon: '/icons/icon-192.png'
+                });
+              } catch {
+                // ignore notification errors
+              }
+            }
             return next;
           });
         })
@@ -194,7 +255,64 @@ export function ProfileScreen({
     };
     const timer = window.setInterval(poll, 2500);
     return () => window.clearInterval(timer);
-  }, [supportOpen, activeChatTicket]);
+  }, [supportOpen, activeChatTicket, notifPrefs.supportAlerts]);
+
+  function updateNotifPrefs(next: typeof notifPrefs) {
+    setNotifPrefs(next);
+    try {
+      localStorage.setItem('nutricio_notifications_v1', JSON.stringify(next));
+    } catch {
+      // ignore storage errors
+    }
+  }
+
+  async function requestNotificationPermission() {
+    if (typeof Notification === 'undefined') {
+      onToast('Notifications are not supported on this browser');
+      return;
+    }
+    try {
+      const result = await Notification.requestPermission();
+      setNotifPermission(result);
+      if (result === 'granted') {
+        onToast('Notifications enabled');
+        new Notification('Nutricio Notifications On', {
+          body: 'You will get meal reminders and support replies here.',
+          icon: '/icons/icon-192.png'
+        });
+      } else if (result === 'denied') {
+        onToast('Notifications blocked in browser settings');
+      }
+    } catch {
+      onToast('Could not enable notifications');
+    }
+  }
+
+  function handleAddReminder() {
+    const cleanTime = newReminderTime.trim();
+    const cleanLabel = newReminderLabel.trim() || 'Meal check-in';
+    if (!/^\d{2}:\d{2}$/.test(cleanTime)) {
+      onToast('Pick a valid time');
+      return;
+    }
+    const next = {
+      ...notifPrefs,
+      reminders: [
+        ...notifPrefs.reminders,
+        { id: `r-${Date.now()}`, time: cleanTime, label: cleanLabel.slice(0, 32) }
+      ].sort((a, b) => a.time.localeCompare(b.time))
+    };
+    updateNotifPrefs(next);
+    setNewReminderLabel('');
+    onToast('Reminder added');
+  }
+
+  function handleRemoveReminder(id: string) {
+    updateNotifPrefs({
+      ...notifPrefs,
+      reminders: notifPrefs.reminders.filter(r => r.id !== id)
+    });
+  }
 
   // Auto-scroll smoothly when new support messages arrive
   useEffect(() => {
@@ -470,7 +588,7 @@ export function ProfileScreen({
   }
 
   async function openTicketChat(
-    ticket: { id: string; category: string; status: string; userName?: string; userEmail?: string },
+    ticket: { id: string; category: string; message: string; status: string; userName?: string; userEmail?: string },
     asAdmin: boolean
   ) {
     setActiveChatTicket({ ...ticket, asAdmin });
@@ -578,101 +696,312 @@ export function ProfileScreen({
     }
   }
 
-  // Full-screen animated Support / Report a Problem page
+  // Full-screen animated Support Chat (portaled so it never overlaps navbar or clips)
   if (supportOpen && activeChatTicket) {
+    return createPortal(
+      <div className="fixed inset-0 z-[80] bg-frost flex justify-center">
+        <div className="ios-sheet-spring w-full max-w-[412px] h-[100dvh] flex flex-col bg-frost shadow-2xl">
+          <div className="px-4 pt-3 pb-2.5 flex items-center justify-between border-b border-slate-200/70 bg-frost shrink-0">
+            <button
+              type="button"
+              onClick={() => setActiveChatTicket(null)}
+              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-white border border-slate-900/8 shadow-xs text-xs font-bold text-obsidian active:scale-95 transition"
+            >
+              <ChevronLeft className="w-4 h-4" />
+              <span>Back</span>
+            </button>
+            <div className="text-center min-w-0 px-2 flex-1">
+              <div className="text-[13.5px] font-extrabold text-obsidian truncate">
+                {activeChatTicket.asAdmin
+                  ? activeChatTicket.userName || 'User'
+                  : 'Support Chat'}
+              </div>
+              <div className="text-[10px] font-semibold text-slate-400 truncate capitalize">
+                {activeChatTicket.category} · {activeChatTicket.status}
+              </div>
+            </div>
+            {activeChatTicket.asAdmin && activeChatTicket.status !== 'resolved' ? (
+              <button
+                type="button"
+                onClick={() => handleAdminReply(activeChatTicket.id, 'resolved')}
+                className="px-2.5 py-1.5 rounded-full bg-emerald-50 text-emerald-600 text-[10.5px] font-bold active:scale-95 transition shrink-0"
+              >
+                Resolve
+              </button>
+            ) : (
+              <div className="w-14 shrink-0" />
+            )}
+          </div>
+
+          {/* Pinned Ticket Topic Header Card */}
+          <div className="px-4 pt-2.5 pb-2 shrink-0 bg-frost">
+            <div className="rounded-2xl bg-white border border-slate-200/70 px-3.5 py-2.5 shadow-xs space-y-1">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[10px] font-extrabold uppercase tracking-wider text-cobalt">
+                  {activeChatTicket.category}
+                </span>
+                <span
+                  className={`px-2 py-0.5 rounded-full text-[9.5px] font-bold capitalize ${
+                    activeChatTicket.status === 'resolved'
+                      ? 'bg-emerald-50 text-emerald-600'
+                      : activeChatTicket.status === 'answered'
+                        ? 'bg-cobalt-soft text-cobalt'
+                        : 'bg-amber-50 text-amber-700'
+                  }`}
+                >
+                  {activeChatTicket.status}
+                </span>
+              </div>
+              <p className="text-[12px] font-semibold text-obsidian leading-snug line-clamp-3">
+                {activeChatTicket.message}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex-1 overflow-y-auto phone-scroll px-4 py-3 space-y-2.5">
+            {chatMessages.length === 0 ? (
+              <div className="py-10 text-center text-xs text-slate-400">
+                No messages yet. Start the conversation below.
+              </div>
+            ) : (
+              chatMessages.map(msg => {
+                const isMine = activeChatTicket.asAdmin
+                  ? msg.senderRole === 'admin'
+                  : msg.senderRole === 'user';
+                return (
+                  <div
+                    key={msg.id}
+                    className={`chat-bubble-in flex flex-col ${isMine ? 'items-end' : 'items-start'}`}
+                  >
+                    <span className="text-[9.5px] font-semibold text-slate-400 px-2 mb-0.5">
+                      {msg.senderName}
+                    </span>
+                    <div
+                      className={`max-w-[82%] px-3.5 py-2.5 rounded-2xl text-[13px] leading-relaxed whitespace-pre-line shadow-xs ${
+                        isMine
+                          ? 'bg-cobalt text-white rounded-br-md'
+                          : 'bg-white text-obsidian rounded-bl-md'
+                      }`}
+                    >
+                      {msg.text}
+                    </div>
+                    <span className="text-[9px] text-slate-400 px-2 mt-0.5 tabular-nums">
+                      {new Date(msg.createdAt).toLocaleTimeString([], {
+                        hour: '2-digit',
+                        minute: '2-digit'
+                      })}
+                    </span>
+                  </div>
+                );
+              })
+            )}
+
+            {chatSending && (
+              <div className="chat-bubble-in flex items-start">
+                <div className="px-4 py-3 rounded-2xl rounded-bl-md bg-white shadow-xs flex items-center gap-1.5">
+                  <span className="typing-dot w-1.5 h-1.5 rounded-full bg-slate-400" />
+                  <span className="typing-dot w-1.5 h-1.5 rounded-full bg-slate-400" />
+                  <span className="typing-dot w-1.5 h-1.5 rounded-full bg-slate-400" />
+                </div>
+              </div>
+            )}
+            <div ref={supportChatEndRef} />
+          </div>
+
+          <form
+            onSubmit={handleSendChatMessage}
+            className="px-4 pt-2.5 pb-[max(0.75rem,env(safe-area-inset-bottom))] border-t border-slate-200/70 bg-frost flex items-center gap-2 shrink-0"
+          >
+            <input
+              type="text"
+              value={chatDraft}
+              onChange={e => setChatDraft(e.target.value)}
+              placeholder={activeChatTicket.asAdmin ? 'Reply as Support...' : 'Write a message...'}
+              className="flex-1 px-4 py-2.5 rounded-full bg-white text-[13px] font-medium text-obsidian placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-cobalt/30 shadow-xs"
+            />
+            <button
+              type="submit"
+              disabled={chatSending || !chatDraft.trim()}
+              className="w-10 h-10 rounded-full bg-cobalt text-white flex items-center justify-center shrink-0 shadow-sm active:scale-90 transition disabled:opacity-45"
+            >
+              <Send className="w-4 h-4" />
+            </button>
+          </form>
+        </div>
+      </div>,
+      document.body
+    );
+  }
+
+  // Full-screen animated Notifications settings page
+  if (notificationsOpen) {
+    const statusLabel =
+      notifPermission === 'granted'
+        ? 'Enabled'
+        : notifPermission === 'denied'
+          ? 'Blocked'
+          : notifPermission === 'unsupported'
+            ? 'Unavailable'
+            : 'Off';
+    const statusCls =
+      notifPermission === 'granted'
+        ? 'bg-emerald-50 text-emerald-600'
+        : notifPermission === 'denied'
+          ? 'bg-rose-50 text-rose-600'
+          : 'bg-slate-100 text-slate-500';
     return (
-      <div className="edit-page-enter flex flex-col h-[calc(100dvh-5.5rem)] md:h-[740px] bg-frost">
-        <div className="px-4 pt-3 pb-2.5 flex items-center justify-between border-b border-slate-200/70 shrink-0">
+      <div className="edit-page-enter p-4 pb-8 space-y-4 bg-frost min-h-full">
+        <div className="flex items-center justify-between pt-0.5">
           <button
             type="button"
-            onClick={() => setActiveChatTicket(null)}
+            onClick={() => setNotificationsOpen(false)}
             className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-white border border-slate-900/8 shadow-xs text-xs font-bold text-obsidian active:scale-95 transition"
           >
             <ChevronLeft className="w-4 h-4" />
             <span>Back</span>
           </button>
-          <div className="text-center min-w-0 px-2">
-            <div className="text-[13.5px] font-extrabold text-obsidian truncate">
-              {activeChatTicket.asAdmin
-                ? activeChatTicket.userName || 'User'
-                : 'Support Chat'}
+          <h2 className="text-[17px] font-extrabold text-obsidian">Notifications</h2>
+          <div className="w-16" />
+        </div>
+
+        {/* Browser / Push Permission Card */}
+        <div className="segment-card p-4 space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="w-9 h-9 rounded-xl bg-cobalt-soft text-cobalt flex items-center justify-center shrink-0">
+                <Bell className="w-4 h-4 stroke-[2.2]" />
+              </div>
+              <div className="min-w-0">
+                <div className="text-[13.5px] font-extrabold text-obsidian">Push Notifications</div>
+                <div className="text-[11px] text-slate-400">
+                  Meal reminders &amp; support chat replies
+                </div>
+              </div>
             </div>
-            <div className="text-[10px] font-semibold text-slate-400 truncate">
-              {activeChatTicket.category} · {activeChatTicket.status}
-            </div>
+            <span className={`px-2.5 py-1 rounded-full text-[10.5px] font-bold shrink-0 ${statusCls}`}>
+              {statusLabel}
+            </span>
           </div>
-          {activeChatTicket.asAdmin ? (
+          {notifPermission !== 'granted' && notifPermission !== 'unsupported' && (
             <button
               type="button"
-              onClick={() => handleAdminReply(activeChatTicket.id, 'resolved')}
-              className="px-2.5 py-1.5 rounded-full bg-emerald-50 text-emerald-600 text-[10.5px] font-bold active:scale-95 transition shrink-0"
+              onClick={requestNotificationPermission}
+              className="w-full py-2.5 rounded-full bg-cobalt text-white text-xs font-bold active:scale-95 transition shadow-xs"
             >
-              Resolve
+              Enable Notifications
             </button>
-          ) : (
-            <div className="w-14" />
           )}
         </div>
 
-        <div className="flex-1 overflow-y-auto phone-scroll p-4 space-y-2.5">
-          {chatMessages.length === 0 ? (
-            <div className="py-10 text-center text-xs text-slate-400">
-              No messages yet. Start the conversation below.
-            </div>
-          ) : (
-            chatMessages.map(msg => {
-              const isMine = activeChatTicket.asAdmin
-                ? msg.senderRole === 'admin'
-                : msg.senderRole === 'user';
-              return (
-                <div
-                  key={msg.id}
-                  className={`flex flex-col ${isMine ? 'items-end' : 'items-start'}`}
-                >
-                  <span className="text-[9.5px] font-semibold text-slate-400 px-2 mb-0.5">
-                    {msg.senderName}
-                  </span>
-                  <div
-                    className={`max-w-[82%] px-3.5 py-2.5 rounded-2xl text-[13px] leading-relaxed whitespace-pre-line shadow-xs ${
-                      isMine
-                        ? 'bg-cobalt text-white rounded-br-md'
-                        : 'bg-white text-obsidian rounded-bl-md'
-                    }`}
-                  >
-                    {msg.text}
-                  </div>
-                  <span className="text-[9px] text-slate-400 px-2 mt-0.5 tabular-nums">
-                    {new Date(msg.createdAt).toLocaleTimeString([], {
-                      hour: '2-digit',
-                      minute: '2-digit'
-                    })}
-                  </span>
-                </div>
-              );
-            })
-          )}
-          <div ref={supportChatEndRef} />
-        </div>
-
-        <form
-          onSubmit={handleSendChatMessage}
-          className="px-4 py-3 border-t border-slate-200/70 bg-frost flex items-center gap-2 shrink-0"
-        >
-          <input
-            type="text"
-            value={chatDraft}
-            onChange={e => setChatDraft(e.target.value)}
-            placeholder={activeChatTicket.asAdmin ? 'Reply as Support...' : 'Write a message...'}
-            className="flex-1 px-4 py-2.5 rounded-full bg-white text-xs font-medium text-obsidian placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-cobalt/30 shadow-xs"
-          />
+        {/* Alert Preferences */}
+        <div className="segment-card divide-y divide-slate-100 overflow-hidden">
           <button
-            type="submit"
-            disabled={chatSending || !chatDraft.trim()}
-            className="w-10 h-10 rounded-full bg-cobalt text-white flex items-center justify-center shrink-0 shadow-sm active:scale-90 transition disabled:opacity-45"
+            type="button"
+            onClick={() => updateNotifPrefs({ ...notifPrefs, supportAlerts: !notifPrefs.supportAlerts })}
+            className="w-full px-4 py-3.5 flex items-center justify-between gap-3 active:bg-frost transition text-left"
           >
-            <Send className="w-4 h-4" />
+            <div>
+              <div className="text-[13.5px] font-bold text-obsidian">Support &amp; Chat Alerts</div>
+              <div className="text-[10.5px] text-slate-400 mt-0.5">
+                Notify when someone replies to a ticket
+              </div>
+            </div>
+            <span
+              className={`w-11 h-6 rounded-full p-0.5 transition flex items-center shrink-0 ${
+                notifPrefs.supportAlerts ? 'bg-cobalt justify-end' : 'bg-slate-200 justify-start'
+              }`}
+            >
+              <span className="w-5 h-5 rounded-full bg-white shadow-xs" />
+            </span>
           </button>
-        </form>
+
+          <button
+            type="button"
+            onClick={() =>
+              updateNotifPrefs({
+                ...notifPrefs,
+                mealRemindersEnabled: !notifPrefs.mealRemindersEnabled
+              })
+            }
+            className="w-full px-4 py-3.5 flex items-center justify-between gap-3 active:bg-frost transition text-left"
+          >
+            <div>
+              <div className="text-[13.5px] font-bold text-obsidian">Meal Reminders</div>
+              <div className="text-[10.5px] text-slate-400 mt-0.5">
+                Gentle nudges to log your food
+              </div>
+            </div>
+            <span
+              className={`w-11 h-6 rounded-full p-0.5 transition flex items-center shrink-0 ${
+                notifPrefs.mealRemindersEnabled
+                  ? 'bg-cobalt justify-end'
+                  : 'bg-slate-200 justify-start'
+              }`}
+            >
+              <span className="w-5 h-5 rounded-full bg-white shadow-xs" />
+            </span>
+          </button>
+        </div>
+
+        {/* Meal Reminder Schedule */}
+        <div className="space-y-2">
+          <div className="px-2 flex items-center justify-between">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+              Daily Meal Reminders ({notifPrefs.reminders.length})
+            </span>
+          </div>
+
+          <div className="segment-card divide-y divide-slate-100 overflow-hidden">
+            {notifPrefs.reminders.length === 0 ? (
+              <div className="p-5 text-center text-xs text-slate-400">
+                No reminders set. Add one below.
+              </div>
+            ) : (
+              notifPrefs.reminders.map(r => (
+                <div key={r.id} className="px-4 py-3 flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-3 min-w-0">
+                    <span className="px-2.5 py-1 rounded-xl bg-cobalt-soft text-cobalt text-xs font-extrabold tabular-nums shrink-0">
+                      {r.time}
+                    </span>
+                    <span className="text-[13px] font-bold text-obsidian truncate">{r.label}</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => handleRemoveReminder(r.id)}
+                    aria-label="Remove reminder"
+                    className="w-8 h-8 rounded-full bg-rose-50 text-rose-500 flex items-center justify-center active:scale-90 transition shrink-0"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              ))
+            )}
+          </div>
+
+          <div className="segment-card p-3 flex items-center gap-2">
+            <input
+              type="time"
+              value={newReminderTime}
+              onChange={e => setNewReminderTime(e.target.value)}
+              className="px-2.5 py-2 rounded-xl bg-frost text-xs font-bold text-obsidian tabular-nums focus:outline-none focus:ring-2 focus:ring-cobalt/30 shrink-0"
+            />
+            <input
+              type="text"
+              maxLength={32}
+              value={newReminderLabel}
+              onChange={e => setNewReminderLabel(e.target.value)}
+              placeholder="Label (e.g. Snack)"
+              className="flex-1 min-w-0 px-3 py-2 rounded-xl bg-frost text-xs font-medium text-obsidian placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-cobalt/30"
+            />
+            <button
+              type="button"
+              onClick={handleAddReminder}
+              className="w-9 h-9 rounded-full bg-cobalt text-white flex items-center justify-center active:scale-90 transition shrink-0 shadow-xs"
+            >
+              <Plus className="w-4 h-4 stroke-[2.5]" />
+            </button>
+          </div>
+        </div>
       </div>
     );
   }
@@ -1479,6 +1808,27 @@ export function ProfileScreen({
               </button>
             </div>
           </div>
+
+          <button
+            type="button"
+            onClick={() => setNotificationsOpen(true)}
+            className="w-full px-4 py-3 flex items-center gap-3 active:bg-frost transition text-left"
+          >
+            <div className="w-8 h-8 rounded-xl bg-cobalt-soft text-cobalt flex items-center justify-center shrink-0">
+              <Bell className="w-4 h-4 stroke-[2.2]" />
+            </div>
+            <div className="flex-1 min-w-0">
+              <div className="text-[13.5px] font-bold text-obsidian leading-tight">
+                Notifications
+              </div>
+              <div className="text-[10.5px] text-slate-400 truncate mt-0.5">
+                {notifPrefs.mealRemindersEnabled
+                  ? `${notifPrefs.reminders.length} daily meal reminder${notifPrefs.reminders.length === 1 ? '' : 's'}`
+                  : 'Reminders paused'}
+              </div>
+            </div>
+            <ChevronRight className="w-4 h-4 text-slate-300 shrink-0" />
+          </button>
 
           <button
             type="button"

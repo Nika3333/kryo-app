@@ -1889,6 +1889,19 @@ export function createV1Router(db: DbAdapter): Router {
     'Other'
   ]);
 
+  const supportLimiter = createRateLimiter({
+    windowMs: 60_000,
+    max: 30,
+    keyPrefix: 'support',
+    message: 'Too many support requests. Please wait a minute.'
+  });
+
+  // Never cache private support tickets or messages in shared proxies/browsers
+  router.use('/support', (_req, res, next) => {
+    res.setHeader('Cache-Control', 'no-store, private');
+    next();
+  });
+
   const isAdminEmail = (email?: string | null): boolean => {
     const adminEnv = (process.env.ADMIN_EMAIL || '').trim().toLowerCase();
     return Boolean(adminEnv && email && email.trim().toLowerCase() === adminEnv);
@@ -2133,7 +2146,7 @@ export function createV1Router(db: DbAdapter): Router {
   });
 
   // Post a message in a support chat thread (owner OR admin)
-  router.post('/support/tickets/:id/messages', async (req, res, next) => {
+  router.post('/support/tickets/:id/messages', supportLimiter, async (req, res, next) => {
     try {
       const userId = String(res.locals.userId);
       const id = sanitizeText(req.params.id, 60);
@@ -2188,7 +2201,7 @@ export function createV1Router(db: DbAdapter): Router {
     }
   });
 
-  router.post('/support/tickets', async (req, res, next) => {
+  router.post('/support/tickets', supportLimiter, async (req, res, next) => {
     try {
       const userId = String(res.locals.userId);
       const b = req.body ?? {};

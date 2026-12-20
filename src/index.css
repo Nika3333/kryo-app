@@ -288,6 +288,37 @@ body,
   will-change: transform;
 }
 
+/* Smooth chat bubble entrance */
+@keyframes chatBubbleIn {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 10px, 0) scale(0.96);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+.chat-bubble-in {
+  animation: chatBubbleIn 0.26s cubic-bezier(0.32, 0.72, 0, 1) both;
+}
+
+@keyframes typingBounce {
+  0%, 60%, 100% {
+    transform: translateY(0);
+    opacity: 0.45;
+  }
+  30% {
+    transform: translateY(-4px);
+    opacity: 1;
+  }
+}
+
+.typing-dot {
+  animation: typingBounce 1.1s ease-in-out infinite;
+}
+
 /* Smooth iOS-inspired mode crossfade/scale */
 @keyframes iosModeEnter {
   0% {
