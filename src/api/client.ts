@@ -446,6 +446,54 @@ export const kryoApi = {
     });
   },
 
+  getPushPublicKey() {
+    return request<{ configured: boolean; publicKey: string | null }>('/v1/push/public-key');
+  },
+
+  subscribePush(subscription: PushSubscriptionJSON) {
+    return request<{ ok: boolean }>('/v1/push/subscribe', {
+      method: 'POST',
+      body: JSON.stringify({ subscription })
+    });
+  },
+
+  unsubscribePush(endpoint?: string) {
+    return request<{ ok: boolean }>('/v1/push/unsubscribe', {
+      method: 'POST',
+      body: JSON.stringify({ endpoint })
+    });
+  },
+
+  getNotificationPrefs() {
+    return request<{
+      supportAlerts: boolean;
+      mealRemindersEnabled: boolean;
+      reminders: Array<{ id: string; time: string; label: string }>;
+      timezone: string;
+    }>('/v1/push/preferences');
+  },
+
+  saveNotificationPrefs(prefs: {
+    supportAlerts: boolean;
+    mealRemindersEnabled: boolean;
+    reminders: Array<{ id: string; time: string; label: string }>;
+    timezone: string;
+  }) {
+    return request<{
+      supportAlerts: boolean;
+      mealRemindersEnabled: boolean;
+      reminders: Array<{ id: string; time: string; label: string }>;
+      timezone: string;
+    }>('/v1/push/preferences', {
+      method: 'PUT',
+      body: JSON.stringify(prefs)
+    });
+  },
+
+  sendTestPush() {
+    return request<{ ok: boolean; sent: number }>('/v1/push/test', { method: 'POST' });
+  },
+
   getUserProfile() {
     return request<UserProfile>('/v1/users/profile');
   },

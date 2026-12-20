@@ -253,6 +253,26 @@ async function initSchema(db: DbAdapter): Promise<void> {
       text TEXT NOT NULL,
       created_at TEXT NOT NULL
     );
+
+    CREATE TABLE IF NOT EXISTS push_subscriptions (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL,
+      endpoint TEXT NOT NULL UNIQUE,
+      p256dh TEXT NOT NULL,
+      auth TEXT NOT NULL,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS notification_prefs (
+      user_id TEXT PRIMARY KEY,
+      support_alerts INTEGER NOT NULL DEFAULT 1,
+      meal_reminders_enabled INTEGER NOT NULL DEFAULT 1,
+      reminders_json TEXT NOT NULL,
+      timezone TEXT NOT NULL DEFAULT 'UTC',
+      last_sent_key TEXT,
+      updated_at TEXT NOT NULL
+    );
   `);
 
   // Safe additive column migrations for existing databases

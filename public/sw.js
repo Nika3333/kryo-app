@@ -1,4 +1,4 @@
-const CACHE_NAME = 'kryo-shell-v68';
+const CACHE_NAME = 'kryo-shell-v69';
 const APP_SHELL = [
   '/',
   '/manifest.webmanifest',
@@ -63,6 +63,56 @@ self.addEventListener('fetch', event => {
         }
         return response;
       });
+    })
+  );
+});
+
+// Background Web Push notifications (received even when app is closed)
+self.addEventListener('push', event => {
+  let payload = {
+    title: 'Nutricio',
+    body: 'Time to check your nutrition.',
+    tag: 'nutricio-general',
+    url: '/',
+    icon: '/icons/icon-192.png',
+    badge: '/icons/icon-192.png'
+  };
+  try {
+    if (event.data) {
+      const parsed = event.data.json();
+      payload = { ...payload, ...parsed };
+    }
+  } catch {
+    if (event.data) {
+      payload.body = event.data.text();
+    }
+  }
+
+  event.waitUntil(
+    self.registration.showNotification(payload.title, {
+      body: payload.body,
+      tag: payload.tag,
+      icon: payload.icon,
+      badge: payload.badge,
+      data: { url: payload.url || '/' }
+    })
+  );
+});
+
+self.addEventListener('notificationclick', event => {
+  event.notification.close();
+  const targetUrl = (event.notification.data && event.notification.data.url) || '/';
+  event.waitUntil(
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(clientList => {
+      for (const client of clientList) {
+        if ('focus' in client) {
+          return client.focus();
+        }
+      }
+      if (self.clients.openWindow) {
+        return self.clients.openWindow(targetUrl);
+      }
+      return undefined;
     })
   );
 });

@@ -25,6 +25,14 @@ import {
   parseNaturalMealDescription
 } from '../services/aiParser.js';
 import {
+  DEFAULT_MEAL_REMINDERS,
+  getVapidPublicKey,
+  isPushConfigured,
+  sanitizeReminders,
+  sendPushToAdmins,
+  sendPushToUser
+} from '../services/pushService.js';
+import {
   buildAuthorizeUrl,
   consumeOAuthState,
   createOAuthState,
@@ -2188,8 +2196,20 @@ export function createV1Router(db: DbAdapter): Router {
           'UPDATE support_tickets SET admin_reply = $1, replied_at = $2, status = $3 WHERE id = $4',
           [text, createdAt, 'answered', id]
         );
+        sendPushToUser(db, ticket.user_id, {
+          title: 'Support replied to your ticket',
+          body: text.slice(0, 120),
+          tag: `support-${id}`,
+          url: '/'
+        }).catch(() => {});
       } else {
         await db.execute('UPDATE support_tickets SET status = $1 WHERE id = $2', ['open', id]);
+        sendPushToAdmins(db, {
+          title: `New message from ${senderName}`,
+          body: text.slice(0, 120),
+          tag: `support-${id}`,
+          url: '/'
+        }).catch(() => {});
       }
 
       res.status(201).json({
@@ -2243,6 +2263,14 @@ export function createV1Router(db: DbAdapter): Router {
       // Safe server log for admin visibility in Render Logs (no secrets)
       console.log(`[Support] new ticket id=${id} category="${category}" version=${appVersion || 'n/a'}`);
 
+      // Push notification to admins even when the app is closed
+      sendPushToAdmins(db, {
+        title: `New ${category} ticket`,
+        body: `${user?.name || 'User'}: ${message.slice(0, 100)}`,
+        tag: `support-${id}`,
+        url: '/'
+      }).catch(() => {});
+
       // Optional instant Discord webhook ping (never logs webhook URL)
       const webhookUrl = (process.env.SUPPORT_DISCORD_WEBHOOK || '').trim();
       if (webhookUrl && webhookUrl.startsWith('https://discord.com/api/webhooks/')) {
@@ -2280,6 +2308,162 @@ export function createV1Router(db: DbAdapter): Router {
           createdAt
         }
       });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  // -------------------------------------------------------------------------
+  // Web Push Notifications & Meal Reminder Scheduler
+  // -------------------------------------------------------------------------
+  router.get('/push/public-key', (_req, res) => {
+    res.json({ configured: isPushConfigured(), publicKey: getVapidPublicKey() });
+  });
+
+  router.post('/push/subscribe', async (req, res, next) => {
+    try {
+      const userId = String(res.locals.userId);
+      const sub = req.body?.subscription;
+      const endpoint = typeof sub?.endpoint === 'string' ? sub.endpoint.trim() : '';
+      const p256dh = typeof sub?.keys?.p256dh === 'string' ? sub.keys.p256dh.trim() : '';
+      const auth = typeof sub?.keys?.auth === 'string' ? sub.keys.auth.trim() : '';
+      if (!endpoint || !endpoint.startsWith('https://') || !p256dh || !auth) {
+        res.status(400).json({ error: 'Invalid push subscription' });
+        return;
+      }
+      const now = new Date().toISOString();
+      const existing = await db.queryOne<{ id: string }>(
+        'SELECT id FROM push_subscriptions WHERE endpoint = $1',
+        [endpoint]
+      );
+      if (existing) {
+        await db.execute(
+          'UPDATE push_subscriptions SET user_id = $1, p256dh = $2, auth = $3, updated_at = $4 WHERE id = $5',
+          [userId, p256dh, auth, now, existing.id]
+        );
+      } else {
+        const id = `ps_${Date.now()}_${randomBytes(3).toString('hex')}`;
+        await db.execute(
+          'INSERT INTO push_subscriptions (id, user_id, endpoint, p256dh, auth, created_at, updated_at) VALUES ($1,$2,$3,$4,$5,$6,$7)',
+          [id, userId, endpoint, p256dh, auth, now, now]
+        );
+      }
+      res.status(201).json({ ok: true });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.post('/push/unsubscribe', async (req, res, next) => {
+    try {
+      const userId = String(res.locals.userId);
+      const endpoint = typeof req.body?.endpoint === 'string' ? req.body.endpoint.trim() : '';
+      if (endpoint) {
+        await db.execute(
+          'DELETE FROM push_subscriptions WHERE user_id = $1 AND endpoint = $2',
+          [userId, endpoint]
+        );
+      } else {
+        await db.execute('DELETE FROM push_subscriptions WHERE user_id = $1', [userId]);
+      }
+      res.json({ ok: true });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.get('/push/preferences', async (_req, res, next) => {
+    try {
+      const userId = String(res.locals.userId);
+      const row = await db.queryOne<{
+        support_alerts: number;
+        meal_reminders_enabled: number;
+        reminders_json: string;
+        timezone: string;
+      }>(
+        'SELECT support_alerts, meal_reminders_enabled, reminders_json, timezone FROM notification_prefs WHERE user_id = $1',
+        [userId]
+      );
+      if (!row) {
+        res.json({
+          supportAlerts: true,
+          mealRemindersEnabled: true,
+          reminders: DEFAULT_MEAL_REMINDERS,
+          timezone: 'UTC'
+        });
+        return;
+      }
+      let reminders = DEFAULT_MEAL_REMINDERS;
+      try {
+        reminders = sanitizeReminders(JSON.parse(row.reminders_json));
+      } catch {
+        reminders = DEFAULT_MEAL_REMINDERS;
+      }
+      res.json({
+        supportAlerts: Boolean(row.support_alerts),
+        mealRemindersEnabled: Boolean(row.meal_reminders_enabled),
+        reminders,
+        timezone: row.timezone || 'UTC'
+      });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.put('/push/preferences', async (req, res, next) => {
+    try {
+      const userId = String(res.locals.userId);
+      const b = req.body ?? {};
+      const supportAlerts = b.supportAlerts === false ? 0 : 1;
+      const mealRemindersEnabled = b.mealRemindersEnabled === false ? 0 : 1;
+      const reminders = sanitizeReminders(b.reminders);
+      const timezone =
+        typeof b.timezone === 'string' && b.timezone.trim().length <= 64
+          ? b.timezone.trim()
+          : 'UTC';
+      const now = new Date().toISOString();
+
+      const existing = await db.queryOne<{ user_id: string }>(
+        'SELECT user_id FROM notification_prefs WHERE user_id = $1',
+        [userId]
+      );
+      if (existing) {
+        await db.execute(
+          'UPDATE notification_prefs SET support_alerts = $1, meal_reminders_enabled = $2, reminders_json = $3, timezone = $4, updated_at = $5 WHERE user_id = $6',
+          [supportAlerts, mealRemindersEnabled, JSON.stringify(reminders), timezone, now, userId]
+        );
+      } else {
+        await db.execute(
+          'INSERT INTO notification_prefs (user_id, support_alerts, meal_reminders_enabled, reminders_json, timezone, updated_at) VALUES ($1,$2,$3,$4,$5,$6)',
+          [userId, supportAlerts, mealRemindersEnabled, JSON.stringify(reminders), timezone, now]
+        );
+      }
+
+      res.json({
+        supportAlerts: Boolean(supportAlerts),
+        mealRemindersEnabled: Boolean(mealRemindersEnabled),
+        reminders,
+        timezone
+      });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.post('/push/test', async (_req, res, next) => {
+    try {
+      const userId = String(res.locals.userId);
+      if (!isPushConfigured()) {
+        res.status(503).json({ error: 'Server push keys are not configured yet.' });
+        return;
+      }
+      const sent = await sendPushToUser(db, userId, {
+        title: 'Nutricio test notification',
+        body: 'Background push works — you will receive reminders even when closed.',
+        tag: 'nutricio-test',
+        url: '/'
+      });
+      res.json({ ok: sent > 0, sent });
     } catch (err) {
       next(err);
     }

@@ -1,4 +1,4 @@
-import { Bell, Camera, ChevronLeft, ChevronRight, Eye, EyeOff, LifeBuoy, Lock, LogOut, MessageCircle, Moon, Plus, Send, Sparkles, Sun, Trash2 } from 'lucide-react';
+import { Bell, Camera, Check, ChevronLeft, ChevronRight, Clock, Eye, EyeOff, LifeBuoy, Lock, LogOut, MessageCircle, Moon, Pencil, Plus, Send, Sparkles, Sun, Trash2, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { kryoApi } from '../api/client';
@@ -75,6 +75,18 @@ function renderCroppedAvatar(
     img.onerror = () => reject(new Error('Could not process image'));
     img.src = src;
   });
+}
+
+function urlBase64ToUint8Array(base64String: string): Uint8Array<ArrayBuffer> {
+  const padding = '='.repeat((4 - (base64String.length % 4)) % 4);
+  const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/');
+  const rawData = window.atob(base64);
+  const buffer = new ArrayBuffer(rawData.length);
+  const outputArray = new Uint8Array(buffer);
+  for (let i = 0; i < rawData.length; ++i) {
+    outputArray[i] = rawData.charCodeAt(i);
+  }
+  return outputArray;
 }
 
 export function ProfileScreen({
@@ -155,6 +167,13 @@ export function ProfileScreen({
   });
   const [newReminderTime, setNewReminderTime] = useState('17:00');
   const [newReminderLabel, setNewReminderLabel] = useState('');
+  const [showAddReminder, setShowAddReminder] = useState(false);
+  const [editingReminderId, setEditingReminderId] = useState<string | null>(null);
+  const [editReminderTime, setEditReminderTime] = useState('09:00');
+  const [editReminderLabel, setEditReminderLabel] = useState('');
+  const [pushServerConfigured, setPushServerConfigured] = useState<boolean | null>(null);
+  const [pushSubscribed, setPushSubscribed] = useState(false);
+  const [pushBusy, setPushBusy] = useState(false);
   const [supportOpen, setSupportOpen] = useState(false);
   const [supportCategory, setSupportCategory] = useState('Bug Report');
   const [supportMessage, setSupportMessage] = useState('');
@@ -257,6 +276,14 @@ export function ProfileScreen({
     return () => window.clearInterval(timer);
   }, [supportOpen, activeChatTicket, notifPrefs.supportAlerts]);
 
+  function getUserTimezone(): string {
+    try {
+      return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+    } catch {
+      return 'UTC';
+    }
+  }
+
   function updateNotifPrefs(next: typeof notifPrefs) {
     setNotifPrefs(next);
     try {
@@ -264,6 +291,70 @@ export function ProfileScreen({
     } catch {
       // ignore storage errors
     }
+    kryoApi
+      .saveNotificationPrefs({
+        supportAlerts: next.supportAlerts,
+        mealRemindersEnabled: next.mealRemindersEnabled,
+        reminders: next.reminders,
+        timezone: getUserTimezone()
+      })
+      .catch(() => {});
+  }
+
+  async function openNotifications() {
+    setNotificationsOpen(true);
+    setEditingReminderId(null);
+    setShowAddReminder(false);
+    try {
+      const [keyInfo, serverPrefs] = await Promise.all([
+        kryoApi.getPushPublicKey().catch(() => ({ configured: false, publicKey: null })),
+        kryoApi.getNotificationPrefs().catch(() => null)
+      ]);
+      setPushServerConfigured(keyInfo.configured);
+      if (serverPrefs) {
+        const merged = {
+          supportAlerts: serverPrefs.supportAlerts,
+          mealRemindersEnabled: serverPrefs.mealRemindersEnabled,
+          reminders: serverPrefs.reminders
+        };
+        setNotifPrefs(merged);
+        try {
+          localStorage.setItem('nutricio_notifications_v1', JSON.stringify(merged));
+        } catch {
+          // ignore
+        }
+      }
+      if ('serviceWorker' in navigator && 'PushManager' in window) {
+        const reg = await navigator.serviceWorker.ready;
+        const sub = await reg.pushManager.getSubscription();
+        setPushSubscribed(Boolean(sub));
+      }
+    } catch {
+      // ignore
+    }
+  }
+
+  async function subscribeDeviceToPush(): Promise<boolean> {
+    if (!('serviceWorker' in navigator) || !('PushManager' in window)) return false;
+    const keyInfo = await kryoApi.getPushPublicKey();
+    setPushServerConfigured(keyInfo.configured);
+    if (!keyInfo.configured || !keyInfo.publicKey) return false;
+    const reg = await navigator.serviceWorker.ready;
+    let sub = await reg.pushManager.getSubscription();
+    if (!sub) {
+      sub = await reg.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey: urlBase64ToUint8Array(keyInfo.publicKey)
+      });
+    }
+    await kryoApi.subscribePush(sub.toJSON());
+    setPushSubscribed(true);
+    // Make sure server also has our latest reminder schedule & timezone
+    await kryoApi.saveNotificationPrefs({
+      ...notifPrefs,
+      timezone: getUserTimezone()
+    });
+    return true;
   }
 
   async function requestNotificationPermission() {
@@ -271,20 +362,48 @@ export function ProfileScreen({
       onToast('Notifications are not supported on this browser');
       return;
     }
+    setPushBusy(true);
     try {
       const result = await Notification.requestPermission();
       setNotifPermission(result);
       if (result === 'granted') {
-        onToast('Notifications enabled');
-        new Notification('Nutricio Notifications On', {
-          body: 'You will get meal reminders and support replies here.',
-          icon: '/icons/icon-192.png'
-        });
+        const subscribed = await subscribeDeviceToPush().catch(() => false);
+        if (subscribed) {
+          onToast('Background push enabled');
+        } else {
+          onToast('Notifications enabled');
+          new Notification('Nutricio Notifications On', {
+            body: 'You will get meal reminders and support replies here.',
+            icon: '/icons/icon-192.png'
+          });
+        }
       } else if (result === 'denied') {
         onToast('Notifications blocked in browser settings');
       }
     } catch {
       onToast('Could not enable notifications');
+    } finally {
+      setPushBusy(false);
+    }
+  }
+
+  async function handleTestPush() {
+    setPushBusy(true);
+    try {
+      if (pushServerConfigured && pushSubscribed) {
+        const res = await kryoApi.sendTestPush();
+        onToast(res.ok ? 'Test push sent!' : 'No active push device found');
+      } else if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+        new Notification('Nutricio Test', {
+          body: 'Notifications are working on this device.',
+          icon: '/icons/icon-192.png'
+        });
+        onToast('Local test notification sent');
+      }
+    } catch (err) {
+      onToast(err instanceof Error ? err.message : 'Could not send test notification');
+    } finally {
+      setPushBusy(false);
     }
   }
 
@@ -304,14 +423,46 @@ export function ProfileScreen({
     };
     updateNotifPrefs(next);
     setNewReminderLabel('');
+    setShowAddReminder(false);
     onToast('Reminder added');
   }
 
+  function startEditReminder(r: { id: string; time: string; label: string }) {
+    setEditingReminderId(r.id);
+    setEditReminderTime(r.time);
+    setEditReminderLabel(r.label);
+  }
+
+  function saveEditReminder() {
+    if (!editingReminderId) return;
+    const cleanTime = editReminderTime.trim();
+    const cleanLabel = editReminderLabel.trim() || 'Meal check-in';
+    if (!/^\d{2}:\d{2}$/.test(cleanTime)) {
+      onToast('Pick a valid time');
+      return;
+    }
+    const next = {
+      ...notifPrefs,
+      reminders: notifPrefs.reminders
+        .map(r =>
+          r.id === editingReminderId
+            ? { ...r, time: cleanTime, label: cleanLabel.slice(0, 32) }
+            : r
+        )
+        .sort((a, b) => a.time.localeCompare(b.time))
+    };
+    updateNotifPrefs(next);
+    setEditingReminderId(null);
+    onToast('Reminder updated');
+  }
+
   function handleRemoveReminder(id: string) {
+    if (editingReminderId === id) setEditingReminderId(null);
     updateNotifPrefs({
       ...notifPrefs,
       reminders: notifPrefs.reminders.filter(r => r.id !== id)
     });
+    onToast('Reminder removed');
   }
 
   // Auto-scroll smoothly when new support messages arrive
@@ -835,16 +986,19 @@ export function ProfileScreen({
 
   // Full-screen animated Notifications settings page
   if (notificationsOpen) {
+    const isEnabled = notifPermission === 'granted';
     const statusLabel =
-      notifPermission === 'granted'
-        ? 'Enabled'
-        : notifPermission === 'denied'
-          ? 'Blocked'
-          : notifPermission === 'unsupported'
-            ? 'Unavailable'
-            : 'Off';
+      pushSubscribed && isEnabled
+        ? 'Background On'
+        : isEnabled
+          ? 'Enabled'
+          : notifPermission === 'denied'
+            ? 'Blocked'
+            : notifPermission === 'unsupported'
+              ? 'Unavailable'
+              : 'Off';
     const statusCls =
-      notifPermission === 'granted'
+      isEnabled
         ? 'bg-emerald-50 text-emerald-600'
         : notifPermission === 'denied'
           ? 'bg-rose-50 text-rose-600'
@@ -864,143 +1018,275 @@ export function ProfileScreen({
           <div className="w-16" />
         </div>
 
-        {/* Browser / Push Permission Card */}
-        <div className="segment-card p-4 space-y-3">
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-3 min-w-0">
-              <div className="w-9 h-9 rounded-xl bg-cobalt-soft text-cobalt flex items-center justify-center shrink-0">
-                <Bell className="w-4 h-4 stroke-[2.2]" />
+        {/* Push Status Hero Card */}
+        <div className="segment-card p-4 space-y-3.5">
+          <div className="flex items-center gap-3">
+            <div className="w-11 h-11 rounded-2xl bg-gradient-to-br from-cobalt to-cyan-400 text-white flex items-center justify-center shrink-0 shadow-xs">
+              <Bell className="w-5 h-5 stroke-[2.2]" />
+            </div>
+            <div className="flex-1 min-w-0">
+              <div className="flex items-center gap-2">
+                <span className="text-[14px] font-extrabold text-obsidian">Push Alerts</span>
+                <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold shrink-0 ${statusCls}`}>
+                  {statusLabel}
+                </span>
               </div>
-              <div className="min-w-0">
-                <div className="text-[13.5px] font-extrabold text-obsidian">Push Notifications</div>
-                <div className="text-[11px] text-slate-400">
-                  Meal reminders &amp; support chat replies
-                </div>
+              <div className="text-[11px] text-slate-400 mt-0.5 leading-snug">
+                {pushSubscribed && isEnabled
+                  ? 'Delivered even when Nutricio is closed.'
+                  : pushServerConfigured === false && isEnabled
+                    ? 'In-app alerts on. Add VAPID keys on Render for closed-app push.'
+                    : 'Get meal reminders & live support replies.'}
               </div>
             </div>
-            <span className={`px-2.5 py-1 rounded-full text-[10.5px] font-bold shrink-0 ${statusCls}`}>
-              {statusLabel}
-            </span>
           </div>
-          {notifPermission !== 'granted' && notifPermission !== 'unsupported' && (
-            <button
-              type="button"
-              onClick={requestNotificationPermission}
-              className="w-full py-2.5 rounded-full bg-cobalt text-white text-xs font-bold active:scale-95 transition shadow-xs"
-            >
-              Enable Notifications
-            </button>
-          )}
+
+          <div className="flex items-center gap-2">
+            {!isEnabled || (pushServerConfigured && !pushSubscribed) ? (
+              <button
+                type="button"
+                disabled={pushBusy || notifPermission === 'unsupported'}
+                onClick={requestNotificationPermission}
+                className="flex-1 py-2.5 rounded-full bg-cobalt text-white text-xs font-bold active:scale-95 transition shadow-xs disabled:opacity-50"
+              >
+                {pushBusy
+                  ? 'Enabling...'
+                  : isEnabled && pushServerConfigured && !pushSubscribed
+                    ? 'Enable Background Push'
+                    : 'Enable Notifications'}
+              </button>
+            ) : (
+              <button
+                type="button"
+                disabled={pushBusy}
+                onClick={handleTestPush}
+                className="flex-1 py-2.5 rounded-full bg-cobalt-soft text-cobalt text-xs font-bold active:scale-95 transition disabled:opacity-50"
+              >
+                {pushBusy ? 'Sending...' : 'Send Test Notification'}
+              </button>
+            )}
+          </div>
         </div>
 
         {/* Alert Preferences */}
-        <div className="segment-card divide-y divide-slate-100 overflow-hidden">
-          <button
-            type="button"
-            onClick={() => updateNotifPrefs({ ...notifPrefs, supportAlerts: !notifPrefs.supportAlerts })}
-            className="w-full px-4 py-3.5 flex items-center justify-between gap-3 active:bg-frost transition text-left"
-          >
-            <div>
-              <div className="text-[13.5px] font-bold text-obsidian">Support &amp; Chat Alerts</div>
-              <div className="text-[10.5px] text-slate-400 mt-0.5">
-                Notify when someone replies to a ticket
-              </div>
-            </div>
-            <span
-              className={`w-11 h-6 rounded-full p-0.5 transition flex items-center shrink-0 ${
-                notifPrefs.supportAlerts ? 'bg-cobalt justify-end' : 'bg-slate-200 justify-start'
-              }`}
+        <div className="space-y-1.5">
+          <div className="px-2 text-[11px] font-bold uppercase tracking-wider text-slate-400">
+            Preferences
+          </div>
+          <div className="segment-card divide-y divide-slate-100 overflow-hidden">
+            <button
+              type="button"
+              onClick={() =>
+                updateNotifPrefs({ ...notifPrefs, supportAlerts: !notifPrefs.supportAlerts })
+              }
+              className="w-full px-4 py-3.5 flex items-center justify-between gap-3 active:bg-frost transition text-left"
             >
-              <span className="w-5 h-5 rounded-full bg-white shadow-xs" />
-            </span>
-          </button>
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-8 h-8 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
+                  <MessageCircle className="w-4 h-4 stroke-[2.2]" />
+                </div>
+                <div className="min-w-0">
+                  <div className="text-[13.5px] font-bold text-obsidian">Support &amp; Chat</div>
+                  <div className="text-[10.5px] text-slate-400 truncate mt-0.5">
+                    Alert when support or a user replies
+                  </div>
+                </div>
+              </div>
+              <span
+                className={`w-11 h-6 rounded-full p-0.5 transition flex items-center shrink-0 ${
+                  notifPrefs.supportAlerts ? 'bg-cobalt justify-end' : 'bg-slate-200 justify-start'
+                }`}
+              >
+                <span className="w-5 h-5 rounded-full bg-white shadow-xs" />
+              </span>
+            </button>
 
-          <button
-            type="button"
-            onClick={() =>
-              updateNotifPrefs({
-                ...notifPrefs,
-                mealRemindersEnabled: !notifPrefs.mealRemindersEnabled
-              })
-            }
-            className="w-full px-4 py-3.5 flex items-center justify-between gap-3 active:bg-frost transition text-left"
-          >
-            <div>
-              <div className="text-[13.5px] font-bold text-obsidian">Meal Reminders</div>
-              <div className="text-[10.5px] text-slate-400 mt-0.5">
-                Gentle nudges to log your food
-              </div>
-            </div>
-            <span
-              className={`w-11 h-6 rounded-full p-0.5 transition flex items-center shrink-0 ${
-                notifPrefs.mealRemindersEnabled
-                  ? 'bg-cobalt justify-end'
-                  : 'bg-slate-200 justify-start'
-              }`}
+            <button
+              type="button"
+              onClick={() =>
+                updateNotifPrefs({
+                  ...notifPrefs,
+                  mealRemindersEnabled: !notifPrefs.mealRemindersEnabled
+                })
+              }
+              className="w-full px-4 py-3.5 flex items-center justify-between gap-3 active:bg-frost transition text-left"
             >
-              <span className="w-5 h-5 rounded-full bg-white shadow-xs" />
-            </span>
-          </button>
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-8 h-8 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center shrink-0">
+                  <Clock className="w-4 h-4 stroke-[2.2]" />
+                </div>
+                <div className="min-w-0">
+                  <div className="text-[13.5px] font-bold text-obsidian">Meal Reminders</div>
+                  <div className="text-[10.5px] text-slate-400 truncate mt-0.5">
+                    Gentle daily nudges to log food
+                  </div>
+                </div>
+              </div>
+              <span
+                className={`w-11 h-6 rounded-full p-0.5 transition flex items-center shrink-0 ${
+                  notifPrefs.mealRemindersEnabled
+                    ? 'bg-cobalt justify-end'
+                    : 'bg-slate-200 justify-start'
+                }`}
+              >
+                <span className="w-5 h-5 rounded-full bg-white shadow-xs" />
+              </span>
+            </button>
+          </div>
         </div>
 
-        {/* Meal Reminder Schedule */}
+        {/* Daily Meal Reminders (iOS Alarm-style with Edit & Delete) */}
         <div className="space-y-2">
           <div className="px-2 flex items-center justify-between">
             <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
-              Daily Meal Reminders ({notifPrefs.reminders.length})
+              Daily Schedule ({notifPrefs.reminders.length})
             </span>
-          </div>
-
-          <div className="segment-card divide-y divide-slate-100 overflow-hidden">
-            {notifPrefs.reminders.length === 0 ? (
-              <div className="p-5 text-center text-xs text-slate-400">
-                No reminders set. Add one below.
-              </div>
-            ) : (
-              notifPrefs.reminders.map(r => (
-                <div key={r.id} className="px-4 py-3 flex items-center justify-between gap-3">
-                  <div className="flex items-center gap-3 min-w-0">
-                    <span className="px-2.5 py-1 rounded-xl bg-cobalt-soft text-cobalt text-xs font-extrabold tabular-nums shrink-0">
-                      {r.time}
-                    </span>
-                    <span className="text-[13px] font-bold text-obsidian truncate">{r.label}</span>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => handleRemoveReminder(r.id)}
-                    aria-label="Remove reminder"
-                    className="w-8 h-8 rounded-full bg-rose-50 text-rose-500 flex items-center justify-center active:scale-90 transition shrink-0"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-              ))
-            )}
-          </div>
-
-          <div className="segment-card p-3 flex items-center gap-2">
-            <input
-              type="time"
-              value={newReminderTime}
-              onChange={e => setNewReminderTime(e.target.value)}
-              className="px-2.5 py-2 rounded-xl bg-frost text-xs font-bold text-obsidian tabular-nums focus:outline-none focus:ring-2 focus:ring-cobalt/30 shrink-0"
-            />
-            <input
-              type="text"
-              maxLength={32}
-              value={newReminderLabel}
-              onChange={e => setNewReminderLabel(e.target.value)}
-              placeholder="Label (e.g. Snack)"
-              className="flex-1 min-w-0 px-3 py-2 rounded-xl bg-frost text-xs font-medium text-obsidian placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-cobalt/30"
-            />
             <button
               type="button"
-              onClick={handleAddReminder}
-              className="w-9 h-9 rounded-full bg-cobalt text-white flex items-center justify-center active:scale-90 transition shrink-0 shadow-xs"
+              onClick={() => {
+                setShowAddReminder(v => !v);
+                setEditingReminderId(null);
+              }}
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-cobalt-soft text-cobalt text-[11px] font-bold active:scale-95 transition"
             >
-              <Plus className="w-4 h-4 stroke-[2.5]" />
+              {showAddReminder ? <X className="w-3 h-3" /> : <Plus className="w-3 h-3 stroke-[2.5]" />}
+              <span>{showAddReminder ? 'Close' : 'Add'}</span>
             </button>
           </div>
+
+          {showAddReminder && (
+            <div className="segment-card p-3.5 space-y-2.5 ios-modal-pop">
+              <div className="text-[11px] font-bold uppercase tracking-wider text-cobalt px-0.5">
+                New Reminder
+              </div>
+              <div className="flex items-center gap-2">
+                <input
+                  type="time"
+                  value={newReminderTime}
+                  onChange={e => setNewReminderTime(e.target.value)}
+                  className="px-3 py-2.5 rounded-2xl bg-frost text-[13px] font-extrabold text-obsidian tabular-nums focus:outline-none focus:ring-2 focus:ring-cobalt/30 shrink-0"
+                />
+                <input
+                  type="text"
+                  maxLength={32}
+                  value={newReminderLabel}
+                  onChange={e => setNewReminderLabel(e.target.value)}
+                  placeholder="Label (e.g. Afternoon Snack)"
+                  className="flex-1 min-w-0 px-3.5 py-2.5 rounded-2xl bg-frost text-[13px] font-medium text-obsidian placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-cobalt/30"
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => setShowAddReminder(false)}
+                  className="py-2 rounded-full bg-frost text-slate-600 text-xs font-bold active:scale-95 transition"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={handleAddReminder}
+                  className="py-2 rounded-full bg-cobalt text-white text-xs font-bold active:scale-95 transition shadow-xs"
+                >
+                  Add Reminder
+                </button>
+              </div>
+            </div>
+          )}
+
+          {notifPrefs.reminders.length === 0 ? (
+            <div className="segment-card p-6 text-center space-y-1.5">
+              <Clock className="w-6 h-6 text-slate-300 mx-auto" />
+              <div className="text-xs font-bold text-slate-500">No reminders scheduled</div>
+              <div className="text-[11px] text-slate-400">Tap Add above to create one.</div>
+            </div>
+          ) : (
+            <div className="space-y-2">
+              {notifPrefs.reminders.map(r => {
+                const isEditing = editingReminderId === r.id;
+                return (
+                  <div
+                    key={r.id}
+                    className={`segment-card p-3.5 transition ${
+                      !notifPrefs.mealRemindersEnabled ? 'opacity-55' : ''
+                    }`}
+                  >
+                    {isEditing ? (
+                      <div className="space-y-2.5">
+                        <div className="flex items-center gap-2">
+                          <input
+                            type="time"
+                            value={editReminderTime}
+                            onChange={e => setEditReminderTime(e.target.value)}
+                            className="px-3 py-2 rounded-xl bg-frost text-[13px] font-extrabold text-obsidian tabular-nums focus:outline-none focus:ring-2 focus:ring-cobalt/30 shrink-0"
+                          />
+                          <input
+                            type="text"
+                            maxLength={32}
+                            value={editReminderLabel}
+                            onChange={e => setEditReminderLabel(e.target.value)}
+                            placeholder="Reminder label"
+                            className="flex-1 min-w-0 px-3 py-2 rounded-xl bg-frost text-[13px] font-semibold text-obsidian focus:outline-none focus:ring-2 focus:ring-cobalt/30"
+                          />
+                        </div>
+                        <div className="flex items-center justify-end gap-2">
+                          <button
+                            type="button"
+                            onClick={() => setEditingReminderId(null)}
+                            className="px-3.5 py-1.5 rounded-full bg-frost text-slate-600 text-[11.5px] font-bold active:scale-95 transition"
+                          >
+                            Cancel
+                          </button>
+                          <button
+                            type="button"
+                            onClick={saveEditReminder}
+                            className="inline-flex items-center gap-1 px-4 py-1.5 rounded-full bg-cobalt text-white text-[11.5px] font-bold active:scale-95 transition shadow-xs"
+                          >
+                            <Check className="w-3.5 h-3.5 stroke-[2.5]" />
+                            <span>Save</span>
+                          </button>
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="flex items-center justify-between gap-3">
+                        <div className="flex items-center gap-3.5 min-w-0">
+                          <div className="px-3 py-2 rounded-2xl bg-cobalt-soft text-cobalt text-[15px] font-extrabold tabular-nums tracking-tight shrink-0">
+                            {r.time}
+                          </div>
+                          <div className="min-w-0">
+                            <div className="text-[14px] font-extrabold text-obsidian truncate">
+                              {r.label}
+                            </div>
+                            <div className="text-[10.5px] font-semibold text-slate-400">
+                              Every day
+                            </div>
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => startEditReminder(r)}
+                            aria-label="Edit reminder"
+                            className="w-8 h-8 rounded-full bg-frost text-slate-600 flex items-center justify-center active:scale-90 transition"
+                          >
+                            <Pencil className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveReminder(r.id)}
+                            aria-label="Remove reminder"
+                            className="w-8 h-8 rounded-full bg-rose-50 text-rose-500 flex items-center justify-center active:scale-90 transition"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
         </div>
       </div>
     );
@@ -1009,7 +1295,7 @@ export function ProfileScreen({
   if (supportOpen) {
     const categories = ['Bug Report', 'Feature Request', 'Food Data', 'Account', 'Other'];
     return (
-      <div className="edit-page-enter p-4 pb-6 space-y-4 bg-frost min-h-full">
+      <div className="edit-page-enter p-4 pb-8 space-y-4 bg-frost min-h-full">
         <div className="flex items-center justify-between pt-0.5">
           <button
             type="button"
@@ -1019,12 +1305,27 @@ export function ProfileScreen({
             <ChevronLeft className="w-4 h-4" />
             <span>Back</span>
           </button>
-          <h2 className="text-[17px] font-extrabold text-obsidian">Help &amp; Support</h2>
+          <h2 className="text-[17px] font-extrabold text-obsidian">Help Center</h2>
           <div className="w-16" />
         </div>
 
+        {/* Friendly intro banner */}
+        <div className="segment-card p-3.5 flex items-center gap-3">
+          <div className="w-10 h-10 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
+            <LifeBuoy className="w-5 h-5 stroke-[2.1]" />
+          </div>
+          <div className="min-w-0">
+            <div className="text-[13.5px] font-extrabold text-obsidian">
+              How can we help?
+            </div>
+            <div className="text-[11px] text-slate-400 leading-snug">
+              Report bugs, request foods, or chat directly with support.
+            </div>
+          </div>
+        </div>
+
         {isAdmin && (
-          <div className="grid grid-cols-2 gap-1 p-1 rounded-full bg-white shadow-xs">
+          <div className="grid grid-cols-2 gap-1 p-1 rounded-full bg-white shadow-xs border border-slate-900/5">
             <button
               type="button"
               onClick={() => setSupportTab('report')}
@@ -1049,27 +1350,26 @@ export function ProfileScreen({
         {supportTab === 'admin' && isAdmin ? (
           <div className="space-y-3">
             {adminTickets.length === 0 ? (
-              <div className="segment-card p-6 text-center text-xs text-slate-400">
-                No support tickets yet.
+              <div className="segment-card p-7 text-center space-y-1">
+                <MessageCircle className="w-6 h-6 text-slate-300 mx-auto" />
+                <div className="text-xs font-bold text-slate-500">Inbox is empty</div>
+                <div className="text-[11px] text-slate-400">New user reports will show up here.</div>
               </div>
             ) : (
               adminTickets.map(t => (
-                <div key={t.id} className="segment-card p-4 space-y-2.5">
+                <div key={t.id} className="segment-card p-4 space-y-3">
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
-                      <div className="text-xs font-extrabold text-obsidian truncate">
-                        {t.userName}{' '}
-                        <span className="font-medium text-slate-400">
-                          {t.userEmail ? `· ${t.userEmail}` : ''}
-                        </span>
+                      <div className="text-[13px] font-extrabold text-obsidian truncate">
+                        {t.userName}
                       </div>
-                      <div className="text-[10.5px] font-semibold text-cobalt mt-0.5">
-                        {t.category}
+                      <div className="text-[10.5px] font-semibold text-slate-400 truncate mt-0.5">
+                        {t.userEmail || 'No email'} · {t.category}
                         {t.appVersion ? ` · v${t.appVersion}` : ''}
                       </div>
                     </div>
                     <span
-                      className={`px-2 py-0.5 rounded-full text-[10px] font-bold capitalize shrink-0 ${
+                      className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold capitalize shrink-0 ${
                         t.status === 'resolved'
                           ? 'bg-emerald-50 text-emerald-600'
                           : t.status === 'answered'
@@ -1081,22 +1381,24 @@ export function ProfileScreen({
                     </span>
                   </div>
 
-                  <p className="text-xs text-slate-600 leading-relaxed whitespace-pre-line">
+                  <div className="p-3 rounded-2xl bg-frost text-[12.5px] text-obsidian leading-relaxed whitespace-pre-line">
                     {t.message}
-                  </p>
+                  </div>
 
                   {t.adminReply && (
-                    <div className="p-2.5 rounded-xl bg-cobalt-soft/80 text-xs text-obsidian">
-                      <div className="text-[10px] font-bold text-cobalt mb-0.5">Latest Reply</div>
+                    <div className="p-3 rounded-2xl bg-cobalt-soft/80 text-[12px] text-obsidian">
+                      <div className="text-[10px] font-extrabold uppercase tracking-wider text-cobalt mb-0.5">
+                        Latest Reply
+                      </div>
                       {t.adminReply}
                     </div>
                   )}
 
-                  <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-slate-100">
+                  <div className="flex items-center justify-between gap-2 pt-1">
                     <button
                       type="button"
                       onClick={() => openTicketChat(t, true)}
-                      className="flex-1 py-2 rounded-full bg-cobalt text-white text-xs font-bold flex items-center justify-center gap-1.5 active:scale-95 transition"
+                      className="flex-1 py-2.5 rounded-full bg-cobalt text-white text-xs font-bold flex items-center justify-center gap-1.5 shadow-xs active:scale-95 transition"
                     >
                       <MessageCircle className="w-3.5 h-3.5" />
                       <span>Open Chat</span>
@@ -1105,7 +1407,7 @@ export function ProfileScreen({
                       <button
                         type="button"
                         onClick={() => handleAdminReply(t.id, 'resolved')}
-                        className="px-3 py-2 rounded-full bg-emerald-50 text-emerald-600 text-[11px] font-bold active:scale-95 transition shrink-0"
+                        className="px-3.5 py-2.5 rounded-full bg-emerald-50 text-emerald-600 text-[11.5px] font-bold active:scale-95 transition shrink-0"
                       >
                         Resolve
                       </button>
@@ -1114,7 +1416,7 @@ export function ProfileScreen({
                       type="button"
                       onClick={() => handleDeleteTicket(t.id)}
                       aria-label="Delete ticket"
-                      className="w-8 h-8 rounded-full bg-rose-50 text-rose-500 flex items-center justify-center active:scale-90 transition shrink-0"
+                      className="w-9 h-9 rounded-full bg-rose-50 text-rose-500 flex items-center justify-center active:scale-90 transition shrink-0"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>
@@ -1126,9 +1428,9 @@ export function ProfileScreen({
         ) : (
         <>
         <form onSubmit={handleSubmitSupport} className="segment-card p-4 space-y-3.5">
-          <div className="space-y-1.5">
-            <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400 px-1">
-              Category
+          <div className="space-y-2">
+            <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400 px-0.5">
+              Topic
             </div>
             <div className="flex flex-wrap gap-1.5">
               {categories.map(cat => (
@@ -1136,7 +1438,7 @@ export function ProfileScreen({
                   key={cat}
                   type="button"
                   onClick={() => setSupportCategory(cat)}
-                  className={`px-3 py-1.5 rounded-full text-[11.5px] font-bold transition ${
+                  className={`px-3 py-1.5 rounded-full text-[11.5px] font-bold transition active:scale-95 ${
                     supportCategory === cat
                       ? 'bg-cobalt text-white shadow-xs'
                       : 'bg-frost text-slate-600'
@@ -1149,11 +1451,16 @@ export function ProfileScreen({
           </div>
 
           <label className="block space-y-1.5">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 px-1">
-              Describe the problem
-            </span>
+            <div className="flex items-center justify-between px-0.5">
+              <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                Describe the issue
+              </span>
+              <span className="text-[10px] font-semibold text-slate-400 tabular-nums">
+                {supportMessage.length}/1500
+              </span>
+            </div>
             <textarea
-              rows={5}
+              rows={4}
               maxLength={1500}
               value={supportMessage}
               onChange={e => setSupportMessage(e.target.value)}
@@ -1165,7 +1472,7 @@ export function ProfileScreen({
           <button
             type="submit"
             disabled={supportSending || supportMessage.trim().length < 5}
-            className="w-full py-3 rounded-full bg-cobalt text-white text-sm font-bold flex items-center justify-center gap-2 shadow-md active:scale-95 transition disabled:opacity-45"
+            className="w-full py-3 rounded-full bg-cobalt text-white text-sm font-bold flex items-center justify-center gap-2 shadow-sm active:scale-95 transition disabled:opacity-45"
           >
             <Send className="w-4 h-4" />
             <span>{supportSending ? 'Sending...' : 'Send Report'}</span>
@@ -1175,15 +1482,25 @@ export function ProfileScreen({
         {supportTickets.length > 0 && (
           <div className="space-y-2">
             <div className="px-2 text-[11px] font-bold uppercase tracking-wider text-slate-400">
-              Your Reports
+              Your Reports ({supportTickets.length})
             </div>
-            <div className="space-y-2">
+            <div className="space-y-2.5">
               {supportTickets.map(t => (
-                <div key={t.id} className="segment-card p-3.5 space-y-1.5">
+                <div key={t.id} className="segment-card p-4 space-y-2.5">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-extrabold text-obsidian">{t.category}</span>
+                    <div className="min-w-0">
+                      <div className="text-[13px] font-extrabold text-obsidian">{t.category}</div>
+                      <div className="text-[10px] text-slate-400 tabular-nums">
+                        {new Date(t.createdAt).toLocaleDateString()} ·{' '}
+                        {new Date(t.createdAt).toLocaleTimeString([], {
+                          hour: '2-digit',
+                          minute: '2-digit'
+                        })}
+                        {t.appVersion ? ` · v${t.appVersion}` : ''}
+                      </div>
+                    </div>
                     <span
-                      className={`px-2 py-0.5 rounded-full text-[10px] font-bold capitalize ${
+                      className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold capitalize shrink-0 ${
                         t.status === 'resolved'
                           ? 'bg-emerald-50 text-emerald-600'
                           : t.status === 'answered'
@@ -1194,20 +1511,22 @@ export function ProfileScreen({
                       {t.status}
                     </span>
                   </div>
-                  <p className="text-xs text-slate-600 leading-relaxed whitespace-pre-line">
+                  <p className="text-[12.5px] text-obsidian/90 leading-relaxed whitespace-pre-line">
                     {t.message}
                   </p>
                   {t.adminReply && (
                     <div className="p-2.5 rounded-xl bg-cobalt-soft/80 text-xs text-obsidian space-y-0.5">
-                      <div className="text-[10px] font-bold text-cobalt">Support Reply</div>
+                      <div className="text-[10px] font-extrabold uppercase tracking-wider text-cobalt">
+                        Support Reply
+                      </div>
                       <p className="leading-relaxed whitespace-pre-line">{t.adminReply}</p>
                     </div>
                   )}
-                  <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-slate-100">
+                  <div className="flex items-center gap-2 pt-1">
                     <button
                       type="button"
                       onClick={() => openTicketChat(t, false)}
-                      className="flex-1 py-1.5 rounded-full bg-cobalt-soft text-cobalt text-[11.5px] font-bold flex items-center justify-center gap-1.5 active:scale-95 transition"
+                      className="flex-1 py-2 rounded-full bg-cobalt-soft text-cobalt text-xs font-bold flex items-center justify-center gap-1.5 active:scale-95 transition"
                     >
                       <MessageCircle className="w-3.5 h-3.5" />
                       <span>Open Chat</span>
@@ -1216,14 +1535,10 @@ export function ProfileScreen({
                       type="button"
                       onClick={() => handleDeleteTicket(t.id)}
                       aria-label="Delete report"
-                      className="w-8 h-8 rounded-full bg-rose-50 text-rose-500 flex items-center justify-center active:scale-90 transition shrink-0"
+                      className="w-9 h-9 rounded-full bg-rose-50 text-rose-500 flex items-center justify-center active:scale-90 transition shrink-0"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>
-                  </div>
-                  <div className="text-[10px] text-slate-400 tabular-nums">
-                    {new Date(t.createdAt).toLocaleString()}
-                    {t.appVersion ? ` · v${t.appVersion}` : ''}
                   </div>
                 </div>
               ))}
@@ -1811,7 +2126,7 @@ export function ProfileScreen({
 
           <button
             type="button"
-            onClick={() => setNotificationsOpen(true)}
+            onClick={openNotifications}
             className="w-full px-4 py-3 flex items-center gap-3 active:bg-frost transition text-left"
           >
             <div className="w-8 h-8 rounded-xl bg-cobalt-soft text-cobalt flex items-center justify-center shrink-0">
