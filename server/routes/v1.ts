@@ -20,6 +20,7 @@ import {
 } from '../middleware/security.js';
 import {
   analyzeMealVision,
+  analyzeNutritionLabel,
   generateCoachReply,
   parseNaturalMealDescription
 } from '../services/aiParser.js';
@@ -985,6 +986,106 @@ export function createV1Router(db: DbAdapter): Router {
         hint: sanitizeText(hint, 240)
       });
       res.json(analysis);
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  // Read nutrition facts label photo with Gemini Vision
+  router.post('/vision/analyze-label', async (req, res, next) => {
+    try {
+      const { imageBase64 } = req.body ?? {};
+      const result = await analyzeNutritionLabel({
+        imageBase64: typeof imageBase64 === 'string' ? imageBase64 : undefined
+      });
+      res.json(result);
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  // Save a user-scanned barcode product so future barcode scans find it immediately
+  router.post('/foods/barcode', async (req, res, next) => {
+    try {
+      const b = req.body ?? {};
+      const upc = String(b.upc || '').trim();
+      if (!/^\d{6,14}$/.test(upc)) {
+        res.status(400).json({ error: 'Invalid barcode format. Enter 6 to 14 digits.' });
+        return;
+      }
+      const name = sanitizeText(b.name, 120);
+      if (!name) {
+        res.status(400).json({ error: 'Product name is required' });
+        return;
+      }
+      const brand = sanitizeText(b.brand, 60) || 'Custom';
+      const servingGrams = Math.max(1, Math.round(clampNum(b.servingGrams, 1, 5000, 100)));
+      const servingSize = sanitizeText(b.servingSize, 40) || `${servingGrams}g`;
+      const kcal = Math.round(clampNum(b.kcal, 0, 5000, 0));
+      const p = Math.round(clampNum(b.p, 0, 500, 0) * 10) / 10;
+      const c = Math.round(clampNum(b.c, 0, 500, 0) * 10) / 10;
+      const f = Math.round(clampNum(b.f, 0, 500, 0) * 10) / 10;
+      const fiber = Math.round(clampNum(b.fiber, 0, 200, 0) * 10) / 10;
+      const sugar = Math.round(clampNum(b.sugar, 0, 500, 0) * 10) / 10;
+      const sodium = Math.round(clampNum(b.sodium, 0, 20000, 0));
+      const id = `bc_${upc}`;
+
+      const existing = await db.queryOne<{ id: string }>('SELECT id FROM foods WHERE upc = $1', [upc]);
+      if (existing) {
+        await db.execute(
+          `UPDATE foods SET name=$1, brand=$2, serving=$3, serving_grams=$4,
+           kcal=$5, protein=$6, carbs=$7, fat=$8, fiber=$9, sugar=$10, sodium=$11
+           WHERE upc=$12`,
+          [name, brand, servingSize, servingGrams, kcal, p, c, f, fiber, sugar, sodium, upc]
+        );
+      } else {
+        await db.execute(
+          `INSERT INTO foods (
+            id, name, art, brand, category, serving, serving_grams,
+            kcal, protein, carbs, fat, fiber, potassium, iron, verified,
+            upc, nutri_grade, sugar, sodium, created_at
+          ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20)`,
+          [
+            id,
+            name,
+            'ph-package',
+            brand,
+            'Verified DB',
+            servingSize,
+            servingGrams,
+            kcal,
+            p,
+            c,
+            f,
+            fiber,
+            0,
+            0,
+            1,
+            upc,
+            'B',
+            sugar,
+            sodium,
+            new Date().toISOString()
+          ]
+        );
+      }
+
+      res.status(201).json({
+        upc,
+        brand,
+        name,
+        art: 'ph-package',
+        servingSize,
+        servingGrams,
+        nutriGrade: 'B',
+        kcal,
+        p,
+        c,
+        f,
+        fiber,
+        sugar,
+        sodium
+      });
     } catch (err) {
       next(err);
     }

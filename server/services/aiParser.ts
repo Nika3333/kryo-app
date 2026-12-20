@@ -571,6 +571,103 @@ Return ONLY a JSON array of objects with these exact keys:
   };
 }
 
+export interface NutritionLabelResult {
+  found: boolean;
+  model: string;
+  brand: string;
+  name: string;
+  servingSize: string;
+  servingGrams: number;
+  kcal: number;
+  p: number;
+  c: number;
+  f: number;
+  fiber: number;
+  sugar: number;
+  sodium: number;
+}
+
+export async function analyzeNutritionLabel(input: {
+  imageBase64?: string;
+}): Promise<NutritionLabelResult> {
+  const empty: NutritionLabelResult = {
+    found: false,
+    model: 'manual',
+    brand: '',
+    name: '',
+    servingSize: '100g',
+    servingGrams: 100,
+    kcal: 0,
+    p: 0,
+    c: 0,
+    f: 0,
+    fiber: 0,
+    sugar: 0,
+    sodium: 0
+  };
+
+  if (!input.imageBase64 || !input.imageBase64.startsWith('data:image/')) {
+    return empty;
+  }
+  const match = input.imageBase64.match(/^data:(image\/[a-zA-Z0-9.+-]+);base64,(.+)$/);
+  if (!match) return empty;
+
+  const mimeType = match[1];
+  const base64Data = match[2];
+  const modelName = (process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite').trim();
+
+  const geminiResult = await callGeminiJson(
+    [
+      {
+        text: `Read this food package or nutrition facts label photo (it may be in Georgian, English, Russian, or any other language).
+Extract the product details and nutrition facts (prefer per 100g if available, otherwise per stated serving).
+Return ONLY a JSON object with these exact keys:
+- brand (string, brand name if visible, else empty string)
+- name (string, clear product name if visible, keep original language or English)
+- servingSize (string, e.g. "100g" or "40g bar")
+- servingGrams (number, numeric grams matching servingSize, default 100)
+- kcal (number, calories kcal for that servingSize)
+- p (number, protein grams)
+- c (number, carbs grams)
+- f (number, fat grams)
+- fiber (number, fiber grams, 0 if not listed)
+- sugar (number, sugar grams, 0 if not listed)
+- sodium (number, sodium in mg, 0 if not listed)`
+      },
+      {
+        inlineData: {
+          mimeType,
+          data: base64Data
+        }
+      }
+    ],
+    'label'
+  );
+
+  if (geminiResult && typeof geminiResult === 'object' && !Array.isArray(geminiResult)) {
+    const obj = geminiResult as Record<string, unknown>;
+    const kcal = Math.round(parseNum(obj.kcal, 0));
+    const servingGrams = Math.max(1, Math.round(parseNum(obj.servingGrams, 100)));
+    return {
+      found: true,
+      model: `Gemini (${modelName})`,
+      brand: String(obj.brand || '').trim().slice(0, 60),
+      name: String(obj.name || '').trim().slice(0, 120),
+      servingSize: String(obj.servingSize || `${servingGrams}g`).trim().slice(0, 40),
+      servingGrams,
+      kcal,
+      p: Math.round(parseNum(obj.p, 0) * 10) / 10,
+      c: Math.round(parseNum(obj.c, 0) * 10) / 10,
+      f: Math.round(parseNum(obj.f, 0) * 10) / 10,
+      fiber: Math.round(parseNum(obj.fiber, 0) * 10) / 10,
+      sugar: Math.round(parseNum(obj.sugar, 0) * 10) / 10,
+      sodium: Math.round(parseNum(obj.sodium, 0))
+    };
+  }
+
+  return empty;
+}
+
 export async function generateCoachReply(
   userText: string,
   remaining: { kcal: number; protein: number; carbs: number; fat: number },

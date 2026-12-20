@@ -50,8 +50,9 @@ export function createApp(db: DbAdapter) {
   // Strict CSRF Origin verification on state-changing requests
   app.use(csrfOriginCheck);
 
-  // Higher body limit ONLY on AI Vision photo upload route; tight cap elsewhere
+  // Higher body limit ONLY on AI Vision photo upload routes; tight cap elsewhere
   app.use('/v1/vision/analyze-meal', express.json({ limit: '6mb' }));
+  app.use('/v1/vision/analyze-label', express.json({ limit: '6mb' }));
   app.use(express.json({ limit: '256kb' }));
   app.use(express.urlencoded({ extended: false, limit: '64kb' }));
 

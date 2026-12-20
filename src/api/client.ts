@@ -158,6 +158,47 @@ export const kryoApi = {
     return request<BarcodeProduct>(`/v1/foods/barcode/${encodeURIComponent(upc)}`);
   },
 
+  analyzeNutritionLabel(payload: { imageBase64: string }) {
+    return request<{
+      found: boolean;
+      model: string;
+      brand: string;
+      name: string;
+      servingSize: string;
+      servingGrams: number;
+      kcal: number;
+      p: number;
+      c: number;
+      f: number;
+      fiber: number;
+      sugar: number;
+      sodium: number;
+    }>('/v1/vision/analyze-label', {
+      method: 'POST',
+      body: JSON.stringify(payload)
+    });
+  },
+
+  saveBarcodeProduct(payload: {
+    upc: string;
+    brand: string;
+    name: string;
+    servingSize: string;
+    servingGrams: number;
+    kcal: number;
+    p: number;
+    c: number;
+    f: number;
+    fiber?: number;
+    sugar?: number;
+    sodium?: number;
+  }) {
+    return request<BarcodeProduct>('/v1/foods/barcode', {
+      method: 'POST',
+      body: JSON.stringify(payload)
+    });
+  },
+
   searchFoods(q: string, tab: string) {
     const params = new URLSearchParams({ q, tab });
     return request<{

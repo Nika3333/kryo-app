@@ -99,6 +99,20 @@ export function MealCaptureScreen({
   const [customBarcodeGrams, setCustomBarcodeGrams] = useState('');
   const [barcodeLoading, setBarcodeLoading] = useState(false);
   const [barcodeError, setBarcodeError] = useState<string | null>(null);
+  const [lastMissingUpc, setLastMissingUpc] = useState<string | null>(null);
+  const [showAddBarcodeForm, setShowAddBarcodeForm] = useState(false);
+  const [scanningLabel, setScanningLabel] = useState(false);
+  const [savingBarcodeProd, setSavingBarcodeProd] = useState(false);
+  const [newProd, setNewProd] = useState({
+    brand: '',
+    name: '',
+    servingGrams: '100',
+    kcal: '',
+    p: '',
+    c: '',
+    f: ''
+  });
+  const labelFileRef = useRef<HTMLInputElement | null>(null);
   const [loggingBarcode, setLoggingBarcode] = useState(false);
 
   // ===== AI + Custom Meal State =====
@@ -150,6 +164,8 @@ export function MealCaptureScreen({
       if (!trimmed) return;
       setBarcodeLoading(true);
       setBarcodeError(null);
+      setLastMissingUpc(null);
+      setShowAddBarcodeForm(false);
       try {
         const res = await kryoApi.getBarcodeProduct(trimmed);
         stopCamera();
@@ -157,6 +173,7 @@ export function MealCaptureScreen({
         setMultiplier(1);
         setShowManualUpc(false);
       } catch (err) {
+        setLastMissingUpc(/^\d{6,14}$/.test(trimmed) ? trimmed : null);
         setBarcodeError(err instanceof Error ? err.message : 'Product not found for that barcode');
       } finally {
         setBarcodeLoading(false);
@@ -389,6 +406,73 @@ export function MealCaptureScreen({
       runVisionAnalysis({ filename: file.name, imageBase64: compressed });
     };
     reader.readAsDataURL(file);
+  };
+
+  const handleLabelPhotoSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file || !file.type.startsWith('image/')) return;
+    setScanningLabel(true);
+    setBarcodeError(null);
+    const reader = new FileReader();
+    reader.onload = async () => {
+      try {
+        const rawUrl = typeof reader.result === 'string' ? reader.result : '';
+        if (!rawUrl) return;
+        const compressed = await compressImageDataUrl(rawUrl, 1024, 0.8);
+        const res = await kryoApi.analyzeNutritionLabel({ imageBase64: compressed });
+        if (res.found) {
+          setNewProd({
+            brand: res.brand || '',
+            name: res.name || '',
+            servingGrams: String(res.servingGrams || 100),
+            kcal: res.kcal ? String(res.kcal) : '',
+            p: res.p ? String(res.p) : '',
+            c: res.c ? String(res.c) : '',
+            f: res.f ? String(res.f) : ''
+          });
+        } else {
+          setBarcodeError('Could not read the nutrition label. Enter values manually below.');
+        }
+      } catch {
+        setBarcodeError('Label scan failed. Enter values manually below.');
+      } finally {
+        setScanningLabel(false);
+      }
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const handleSaveNewBarcodeProduct = async () => {
+    if (!lastMissingUpc || !newProd.name.trim()) {
+      setBarcodeError('Please enter at least the product name.');
+      return;
+    }
+    setSavingBarcodeProd(true);
+    setBarcodeError(null);
+    try {
+      const servingG = Math.max(1, Math.round(Number(newProd.servingGrams) || 100));
+      const saved = await kryoApi.saveBarcodeProduct({
+        upc: lastMissingUpc,
+        brand: newProd.brand.trim() || 'Custom',
+        name: newProd.name.trim(),
+        servingSize: `${servingG}g`,
+        servingGrams: servingG,
+        kcal: Math.round(Number(newProd.kcal) || 0),
+        p: Math.round((Number(newProd.p) || 0) * 10) / 10,
+        c: Math.round((Number(newProd.c) || 0) * 10) / 10,
+        f: Math.round((Number(newProd.f) || 0) * 10) / 10
+      });
+      stopCamera();
+      setShowAddBarcodeForm(false);
+      setBarcodeProduct(saved);
+      setMultiplier(1);
+      setLastMissingUpc(null);
+    } catch (err) {
+      setBarcodeError(err instanceof Error ? err.message : 'Could not save product');
+    } finally {
+      setSavingBarcodeProd(false);
+    }
   };
 
   const saveVisionItemEdit = async (idx: number, useAiRecalc: boolean) => {
@@ -1048,8 +1132,168 @@ export function MealCaptureScreen({
                   </div>
 
                   {barcodeError && (
-                    <div className="p-3 rounded-2xl bg-amber-50 text-amber-800 text-xs font-semibold text-center">
-                      {barcodeError}
+                    <div className="p-3 rounded-2xl bg-amber-50 text-amber-800 text-xs font-semibold text-center space-y-2">
+                      <div>{barcodeError}</div>
+                      {lastMissingUpc && !showAddBarcodeForm && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            stopCamera();
+                            setShowAddBarcodeForm(true);
+                            setNewProd({
+                              brand: '',
+                              name: '',
+                              servingGrams: '100',
+                              kcal: '',
+                              p: '',
+                              c: '',
+                              f: ''
+                            });
+                          }}
+                          className="w-full py-2.5 rounded-full bg-cobalt text-white text-xs font-bold flex items-center justify-center gap-1.5 shadow-sm active:scale-95 transition"
+                        >
+                          <Sparkles className="w-3.5 h-3.5" />
+                          <span>Add This Product with AI</span>
+                        </button>
+                      )}
+                    </div>
+                  )}
+
+                  {showAddBarcodeForm && lastMissingUpc && (
+                    <div className="segment-card p-4 space-y-3 sheet-slide-up">
+                      <div className="flex items-center justify-between">
+                        <div>
+                          <h3 className="text-[15px] font-extrabold text-obsidian leading-tight">
+                            Save Barcode Product
+                          </h3>
+                          <p className="text-[10.5px] text-slate-400 tabular-nums mt-0.5">
+                            UPC {lastMissingUpc} · Future scans will auto-find it
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setShowAddBarcodeForm(false)}
+                          className="w-7 h-7 rounded-full bg-frost text-slate-500 flex items-center justify-center"
+                        >
+                          <X className="w-4 h-4" />
+                        </button>
+                      </div>
+
+                      <input
+                        ref={labelFileRef}
+                        type="file"
+                        accept="image/*"
+                        capture="environment"
+                        onChange={handleLabelPhotoSelect}
+                        className="hidden"
+                      />
+
+                      <button
+                        type="button"
+                        disabled={scanningLabel}
+                        onClick={() => labelFileRef.current?.click()}
+                        className="w-full py-2.5 rounded-full bg-violet-600 text-white text-xs font-bold flex items-center justify-center gap-1.5 active:scale-95 transition disabled:opacity-55"
+                      >
+                        <Camera className="w-4 h-4" />
+                        <span>
+                          {scanningLabel ? 'Reading label with AI...' : 'Scan Nutrition Label (AI)'}
+                        </span>
+                      </button>
+
+                      <div className="grid grid-cols-2 gap-2">
+                        <input
+                          type="text"
+                          value={newProd.brand}
+                          onChange={e => setNewProd(p => ({ ...p, brand: e.target.value }))}
+                          placeholder="Brand"
+                          className="px-3 py-2 rounded-xl bg-frost text-xs font-semibold text-obsidian placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-cobalt/25"
+                        />
+                        <input
+                          type="text"
+                          value={newProd.name}
+                          onChange={e => setNewProd(p => ({ ...p, name: e.target.value }))}
+                          placeholder="Product name *"
+                          className="px-3 py-2 rounded-xl bg-frost text-xs font-semibold text-obsidian placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-cobalt/25"
+                        />
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-2 tabular-nums">
+                        <label className="block space-y-0.5">
+                          <span className="text-[10px] font-bold text-slate-400 px-1">Serving (g)</span>
+                          <input
+                            type="text"
+                            inputMode="decimal"
+                            value={newProd.servingGrams}
+                            onChange={e => setNewProd(p => ({ ...p, servingGrams: e.target.value }))}
+                            className="w-full px-3 py-2 rounded-xl bg-frost text-xs font-bold text-obsidian focus:outline-none"
+                          />
+                        </label>
+                        <label className="block space-y-0.5">
+                          <span className="text-[10px] font-bold text-orange-600 px-1">Calories (kcal)</span>
+                          <input
+                            type="text"
+                            inputMode="decimal"
+                            value={newProd.kcal}
+                            onChange={e => setNewProd(p => ({ ...p, kcal: e.target.value }))}
+                            placeholder="0"
+                            className="w-full px-3 py-2 rounded-xl bg-orange-50 text-xs font-bold text-orange-700 focus:outline-none"
+                          />
+                        </label>
+                      </div>
+
+                      <div className="grid grid-cols-3 gap-2 tabular-nums">
+                        <label className="block space-y-0.5">
+                          <span className="text-[10px] font-bold text-emerald-600 px-1">Protein (g)</span>
+                          <input
+                            type="text"
+                            inputMode="decimal"
+                            value={newProd.p}
+                            onChange={e => setNewProd(p => ({ ...p, p: e.target.value }))}
+                            placeholder="0"
+                            className="w-full px-2 py-2 rounded-xl bg-emerald-50 text-xs font-bold text-emerald-700 text-center focus:outline-none"
+                          />
+                        </label>
+                        <label className="block space-y-0.5">
+                          <span className="text-[10px] font-bold text-yellow-600 px-1">Carbs (g)</span>
+                          <input
+                            type="text"
+                            inputMode="decimal"
+                            value={newProd.c}
+                            onChange={e => setNewProd(p => ({ ...p, c: e.target.value }))}
+                            placeholder="0"
+                            className="w-full px-2 py-2 rounded-xl bg-yellow-50 text-xs font-bold text-yellow-700 text-center focus:outline-none"
+                          />
+                        </label>
+                        <label className="block space-y-0.5">
+                          <span className="text-[10px] font-bold text-orange-600 px-1">Fat (g)</span>
+                          <input
+                            type="text"
+                            inputMode="decimal"
+                            value={newProd.f}
+                            onChange={e => setNewProd(p => ({ ...p, f: e.target.value }))}
+                            placeholder="0"
+                            className="w-full px-2 py-2 rounded-xl bg-orange-50 text-xs font-bold text-orange-700 text-center focus:outline-none"
+                          />
+                        </label>
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-2 pt-0.5">
+                        <button
+                          type="button"
+                          onClick={() => setShowAddBarcodeForm(false)}
+                          className="py-2.5 rounded-full bg-frost text-slate-600 text-xs font-bold"
+                        >
+                          Cancel
+                        </button>
+                        <button
+                          type="button"
+                          disabled={savingBarcodeProd || !newProd.name.trim()}
+                          onClick={handleSaveNewBarcodeProduct}
+                          className="py-2.5 rounded-full bg-cobalt text-white text-xs font-bold disabled:opacity-45"
+                        >
+                          {savingBarcodeProd ? 'Saving...' : 'Save Product'}
+                        </button>
+                      </div>
                     </div>
                   )}
 
