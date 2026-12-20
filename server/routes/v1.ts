@@ -276,14 +276,6 @@ async function buildDailySummary(db: DbAdapter, userId: string, date: string) {
     [userId, date]
   );
 
-  const recommendedRows = await db.query<FoodRow>(
-    'SELECT * FROM foods WHERE verified = 1 AND upc IS NULL ORDER BY protein DESC LIMIT 10'
-  );
-  const eatenNames = new Set(meals.map(m => m.name.trim().toLowerCase()));
-  const filteredRecommended = recommendedRows
-    .filter(f => !eatenNames.has(f.name.trim().toLowerCase()))
-    .slice(0, 3);
-
   const totals = meals.reduce(
     (acc, m) => {
       acc.kcal += Number(m.kcal);
@@ -299,6 +291,42 @@ async function buildDailySummary(db: DbAdapter, userId: string, date: string) {
   const targetP = Number(user?.target_protein ?? 185);
   const targetC = Number(user?.target_carbs ?? 200);
   const targetF = Number(user?.target_fat ?? 56);
+
+  const remKcal = Math.max(0, Math.round(targetKcal - totals.kcal));
+  const remP = Math.max(0, Math.round(targetP - totals.p));
+  const remC = Math.max(0, Math.round(targetC - totals.c));
+  const remF = Math.max(0, Math.round(targetF - totals.f));
+
+  const recommendedRows = await db.query<FoodRow>(
+    'SELECT * FROM foods WHERE verified = 1 AND upc IS NULL ORDER BY protein DESC LIMIT 40'
+  );
+  const eatenNames = new Set(meals.map(m => m.name.trim().toLowerCase()));
+  const candidates = recommendedRows.filter(f => !eatenNames.has(f.name.trim().toLowerCase()));
+
+  // Score foods by how well they fit the user's remaining calories & macros
+  const idealMealKcal = remKcal > 0 ? Math.min(600, Math.max(120, Math.round(remKcal * 0.45))) : 200;
+  const filteredRecommended = candidates
+    .sort((a, b) => {
+      const score = (f: FoodRow) => {
+        const kcal = Number(f.kcal || 0);
+        const p = Number(f.protein || 0);
+        const c = Number(f.carbs || 0);
+        const fat = Number(f.fat || 0);
+        let s = 0;
+        // Strongly penalize foods that blow past remaining calories
+        if (remKcal > 0 && kcal > remKcal) s -= (kcal - remKcal) * 2.5;
+        // Prefer meals close to a practical next-meal portion
+        s -= Math.abs(kcal - idealMealKcal) * 0.2;
+        // Bonus for filling the macros the user still needs most
+        if (remP > 0) s += Math.min(p, remP) * 2.4;
+        if (remC > 0) s += Math.min(c, remC) * 0.6;
+        if (remF > 0) s += Math.min(fat, remF) * 0.5;
+        if (fat > remF && remF < 15) s -= (fat - remF) * 2.0;
+        return s;
+      };
+      return score(b) - score(a);
+    })
+    .slice(0, 4);
 
   return {
     date,
@@ -316,10 +344,10 @@ async function buildDailySummary(db: DbAdapter, userId: string, date: string) {
       fat: Math.round(totals.f * 10) / 10
     },
     remaining: {
-      kcal: Math.max(0, Math.round(targetKcal - totals.kcal)),
-      protein: Math.max(0, Math.round(targetP - totals.p)),
-      carbs: Math.max(0, Math.round(targetC - totals.c)),
-      fat: Math.max(0, Math.round(targetF - totals.f))
+      kcal: remKcal,
+      protein: remP,
+      carbs: remC,
+      fat: remF
     },
     meals: meals.map(formatMeal),
     recommended: filteredRecommended.map(formatFood)

@@ -208,7 +208,7 @@ export function AddMealHubScreen({
                     className="px-3.5 py-2.5 flex items-center justify-between gap-2.5"
                   >
                     <div className="flex items-center gap-2.5 min-w-0">
-                      <FoodBadge art={food.art} sizeClass="w-9 h-9" iconSize="text-lg" />
+                      <FoodBadge art={food.art} name={food.name} sizeClass="w-9 h-9" iconSize="text-lg" />
                       <div className="min-w-0">
                         <div className="text-[13px] font-bold text-obsidian truncate">
                           {food.name}

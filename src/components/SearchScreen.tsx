@@ -299,7 +299,7 @@ export function SearchScreen({
                 }}
                 className="flex items-center gap-3 text-left flex-1 min-w-0"
               >
-                <FoodBadge art={food.art} sizeClass="w-11 h-11" iconSize="text-xl" />
+                <FoodBadge art={food.art} name={food.name} sizeClass="w-11 h-11" iconSize="text-xl" />
                 <div className="min-w-0 flex-1 space-y-1">
                   <span className="text-[13px] font-bold text-obsidian truncate block">
                     {food.name}

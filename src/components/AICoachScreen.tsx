@@ -110,11 +110,22 @@ export function AICoachScreen({ date, onNavigate }: AICoachScreenProps) {
     setError(null);
     if (!preset) setInput('');
 
+    // Optimistically show the user's message immediately before the AI responds
+    const tempId = `temp_u_${Date.now()}`;
+    const optimisticMsg: CoachMessage = {
+      id: tempId,
+      role: 'user',
+      text,
+      created_at: new Date().toISOString()
+    };
+    setMessages(prev => [...prev, optimisticMsg]);
+
     try {
       const res = await kryoApi.sendCoachMessage(text, date);
       setMessages(res.messages);
       if (typeof res.memory === 'string') setAiMemory(res.memory);
     } catch (err) {
+      setMessages(prev => prev.filter(m => m.id !== tempId));
       setError(err instanceof Error ? err.message : 'Failed to send message');
     } finally {
       setSending(false);

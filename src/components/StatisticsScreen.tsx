@@ -168,22 +168,35 @@ export function StatisticsScreen({
     ? `${(Math.abs(diffKg) * 2.20462).toFixed(1)} lb`
     : `${Math.abs(diffKg).toFixed(1)} kg`;
 
-  // SVG line chart points (using expenditure weeklyBars so it always shows a clean trend)
-  const lineW = 280;
-  const lineH = 92;
-  const lineMin = Math.min(...weeklyBars.map(b => b.val)) - 60;
-  const lineMax = Math.max(...weeklyBars.map(b => b.val)) + 60;
-  const linePoints = weeklyBars.map((b, i) => {
-    const x =
-      weeklyBars.length > 1
-        ? 18 + (i / (weeklyBars.length - 1)) * (lineW - 36)
-        : lineW / 2;
-    const norm = (b.val - lineMin) / Math.max(1, lineMax - lineMin);
-    const y = lineH - 14 - norm * (lineH - 28);
-    return { x, y, val: b.val, label: b.day };
+  // SVG line chart points using real 7-day calorie intake (never flat dummy TDEE)
+  const lineW = 300;
+  const lineH = 104;
+  const lineSeries = sevenSeries.map(d => {
+    const label = new Date(`${d.date}T12:00:00`)
+      .toLocaleDateString('en-US', { weekday: 'short' })
+      .slice(0, 2);
+    return { val: Math.round(d.kcal || 0), label, date: d.date };
   });
+  const lineTotal7d = lineSeries.reduce((s, d) => s + d.val, 0);
+  const lineAvg7d = lineSeries.length ? Math.round(lineTotal7d / lineSeries.length) : 0;
+  const lineTarget = profile.targetKcal || 2000;
+  const lineMaxRaw = Math.max(lineTarget, ...lineSeries.map(b => b.val), 100);
+  const lineMax = Math.ceil(lineMaxRaw * 1.15);
+  const linePoints = lineSeries.map((b, i) => {
+    const x =
+      lineSeries.length > 1
+        ? 18 + (i / (lineSeries.length - 1)) * (lineW - 36)
+        : lineW / 2;
+    const norm = Math.max(0, Math.min(1, b.val / Math.max(1, lineMax)));
+    const y = lineH - 14 - norm * (lineH - 36);
+    return { x, y, val: b.val, label: b.label, date: b.date };
+  });
+  const targetY = lineH - 14 - Math.min(1, lineTarget / Math.max(1, lineMax)) * (lineH - 36);
   const linePath = linePoints.map((p, i) => `${i === 0 ? 'M' : 'L'} ${p.x} ${p.y}`).join(' ');
-  const areaPath = `${linePath} L ${linePoints[linePoints.length - 1]?.x ?? lineW} ${lineH} L ${linePoints[0]?.x ?? 0} ${lineH} Z`;
+  const areaPath =
+    linePoints.length > 0
+      ? `${linePath} L ${linePoints[linePoints.length - 1].x} ${lineH - 8} L ${linePoints[0].x} ${lineH - 8} Z`
+      : '';
 
   return (
     <div className="p-4 pb-6 space-y-4 bg-frost min-h-full">
@@ -260,23 +273,25 @@ export function StatisticsScreen({
             const log = dayMap.get(cell.date);
             const hasData = Boolean(log && log.kcal > 0);
             const isToday = cell.date === todayStr;
-            const pct = hasData ? Math.min(100, Math.max(10, log!.pct)) : 0;
+            const pct = hasData ? Math.min(100, Math.max(8, log!.pct)) : 0;
             const ringBg = hasData
               ? `conic-gradient(#2563EB ${pct}%, #E5E7EB ${pct}% 100%)`
-              : isToday
-                ? '#DBEAFE'
-                : 'transparent';
+              : 'transparent';
 
             return (
               <div key={cell.date} className="flex items-center justify-center py-0.5">
                 <div
-                  className="w-8 h-8 rounded-full flex items-center justify-center"
+                  className={`w-8 h-8 rounded-full flex items-center justify-center transition ${
+                    isToday ? 'ring-2 ring-cobalt ring-offset-1 ring-offset-white dark:ring-offset-[#141B2D]' : ''
+                  }`}
                   style={{ background: ringBg }}
                 >
                   <div
                     className={`w-[26px] h-[26px] rounded-full flex items-center justify-center text-[11px] font-bold tabular-nums ${
                       isToday
-                        ? 'bg-cobalt text-white'
+                        ? hasData
+                          ? 'bg-white text-cobalt font-extrabold'
+                          : 'bg-cobalt-soft text-cobalt font-extrabold'
                         : hasData
                           ? 'bg-white text-obsidian'
                           : 'text-slate-400'
@@ -420,64 +435,87 @@ export function StatisticsScreen({
           </div>
         )}
 
-        {/* Graph Style 3: Vibrant Coral-Orange Line Card (Reference Image 4) */}
+        {/* Graph Style 3: Nutricio Blue 7-Day Calorie Line Card */}
         {graphStyle === 'line' && (
-          <div className="ios-fade-up hero-calorie-card p-5 space-y-3">
+          <div className="ios-fade-up hero-obsidian-card p-5 space-y-3">
             <div className="flex items-start justify-between">
               <div className="flex items-center gap-2">
                 <Flame className="w-5 h-5 text-white" />
                 <div>
                   <div className="text-[15px] font-extrabold text-white leading-tight">
-                    Daily Expenditure
+                    7-Day Intake
                   </div>
-                  <div className="text-[11px] text-white/80 font-medium tabular-nums">
-                    Avg: {(analytics?.tdeeKcal ?? profile.tdeeKcal ?? 2540).toLocaleString()} kcal
+                  <div className="text-[11px] text-white/75 font-medium tabular-nums">
+                    Goal: {lineTarget.toLocaleString()} kcal/day
                   </div>
                 </div>
               </div>
               <div className="text-right tabular-nums">
                 <div className="text-lg font-extrabold text-white leading-tight">
-                  {(analytics?.tdeeKcal ?? profile.tdeeKcal ?? 2540).toLocaleString()}
-                  <span className="text-[11px] font-semibold text-white/80 ml-0.5">kcal</span>
+                  {lineAvg7d.toLocaleString()}
+                  <span className="text-[11px] font-semibold text-white/75 ml-0.5">avg</span>
                 </div>
-                <div className="text-[10px] font-semibold text-white/80">
-                  +{analytics?.tdeeDelta ?? 65} trend
+                <div className="text-[10px] font-semibold text-white/75">
+                  {lineTotal7d.toLocaleString()} kcal total
                 </div>
               </div>
             </div>
 
-            <div className="pt-2 border-t border-white/25">
-              <svg viewBox={`0 0 ${lineW} ${lineH}`} className="w-full h-24 overflow-visible">
+            <div className="pt-2 border-t border-white/20">
+              <svg viewBox={`0 0 ${lineW} ${lineH}`} className="w-full h-28 overflow-visible">
                 <defs>
                   <linearGradient id="kryoLineArea" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor="#FFFFFF" stopOpacity="0.32" />
+                    <stop offset="0%" stopColor="#FFFFFF" stopOpacity="0.30" />
                     <stop offset="100%" stopColor="#FFFFFF" stopOpacity="0" />
                   </linearGradient>
                 </defs>
-                <path d={areaPath} fill="url(#kryoLineArea)" />
-                <path
-                  d={linePath}
-                  fill="none"
-                  stroke="#FFFFFF"
-                  strokeWidth="2.4"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
+                {/* Dashed goal line */}
+                <line
+                  x1="10"
+                  x2={lineW - 10}
+                  y1={targetY}
+                  y2={targetY}
+                  stroke="rgba(255,255,255,0.35)"
+                  strokeWidth="1"
+                  strokeDasharray="4 4"
                 />
-                {linePoints.map(p => (
-                  <circle
-                    key={p.label}
-                    cx={p.x}
-                    cy={p.y}
-                    r="4"
-                    fill="#F97316"
+                {areaPath && <path d={areaPath} fill="url(#kryoLineArea)" />}
+                {linePath && (
+                  <path
+                    d={linePath}
+                    fill="none"
                     stroke="#FFFFFF"
-                    strokeWidth="2.2"
+                    strokeWidth="2.5"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
                   />
+                )}
+                {linePoints.map(p => (
+                  <g key={p.date}>
+                    <text
+                      x={p.x}
+                      y={Math.max(11, p.y - 9)}
+                      textAnchor="middle"
+                      fill="rgba(255,255,255,0.92)"
+                      fontSize="9"
+                      fontWeight="700"
+                    >
+                      {p.val > 0 ? compactKcal(p.val) : '0'}
+                    </text>
+                    <circle
+                      cx={p.x}
+                      cy={p.y}
+                      r="4"
+                      fill="#2563EB"
+                      stroke="#FFFFFF"
+                      strokeWidth="2.2"
+                    />
+                  </g>
                 ))}
               </svg>
-              <div className="flex justify-between text-[10px] font-bold text-white/85 px-1 pt-1">
-                {weeklyBars.map(b => (
-                  <span key={b.day}>{b.day}</span>
+              <div className="flex justify-between text-[10px] font-bold text-white/80 px-2 pt-0.5">
+                {linePoints.map(p => (
+                  <span key={p.date}>{p.label}</span>
                 ))}
               </div>
             </div>

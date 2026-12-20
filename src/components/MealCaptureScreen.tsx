@@ -706,7 +706,7 @@ export function MealCaptureScreen({
                                 >
                                   {item.selected && <Check className="w-3 h-3 stroke-[3]" />}
                                 </div>
-                                <FoodBadge art={item.art} sizeClass="w-8 h-8" iconSize="text-base" />
+                                <FoodBadge art={item.art} name={item.name} sizeClass="w-8 h-8" iconSize="text-base" />
                                 <div className="min-w-0">
                                   <div className="text-xs font-bold text-obsidian truncate">
                                     {item.name}
@@ -881,7 +881,7 @@ export function MealCaptureScreen({
                 <div className="segment-card p-4 space-y-4 sheet-slide-up">
                   <div className="flex items-start justify-between gap-3">
                     <div className="flex items-center gap-3 min-w-0">
-                      <FoodBadge art={barcodeProduct.art} sizeClass="w-12 h-12" iconSize="text-2xl" />
+                      <FoodBadge art={barcodeProduct.art} name={barcodeProduct.name} sizeClass="w-12 h-12" iconSize="text-2xl" />
                       <div className="min-w-0">
                         <div className="text-[11px] font-bold text-cobalt truncate">
                           {barcodeProduct.brand}
@@ -1104,7 +1104,7 @@ export function MealCaptureScreen({
                       <div key={idx} className="p-2.5 rounded-2xl bg-frost space-y-2">
                         <div className="flex items-center justify-between gap-2">
                           <div className="flex items-center gap-2 min-w-0">
-                            <FoodBadge art={item.art} sizeClass="w-8 h-8" iconSize="text-base" />
+                            <FoodBadge art={item.art} name={item.name} sizeClass="w-8 h-8" iconSize="text-base" />
                             <div className="min-w-0">
                               <div className="text-xs font-bold text-obsidian truncate">
                                 {item.name}
@@ -1358,7 +1358,7 @@ export function MealCaptureScreen({
                         className="segment-card p-3 flex items-center justify-between gap-2.5"
                       >
                         <div className="flex items-center gap-2.5 min-w-0">
-                          <FoodBadge art={recipe.art} sizeClass="w-9 h-9" iconSize="text-lg" />
+                          <FoodBadge art={recipe.art} name={recipe.name} sizeClass="w-9 h-9" iconSize="text-lg" />
                           <div className="min-w-0">
                             <div className="text-[13px] font-bold text-obsidian truncate">
                               {recipe.name}

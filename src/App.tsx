@@ -431,7 +431,7 @@ export default function App() {
                     ? 'capture-hub'
                     : currentScreen
               }
-              className="page-transition h-full min-h-full"
+              className={`page-transition ${isCaptureScreen ? 'h-full' : 'min-h-full'}`}
             >
             {(currentScreen === 'dashboard' || currentScreen === 'ai-coach') && (
               <HomeScreen
@@ -491,7 +491,7 @@ export default function App() {
             )}
             </div>
             {!isCaptureScreen && (
-              <div className="h-[calc(8.5rem+env(safe-area-inset-bottom))] shrink-0" aria-hidden="true" />
+              <div className="h-[calc(6.25rem+env(safe-area-inset-bottom))] shrink-0" aria-hidden="true" />
             )}
           </div>
 

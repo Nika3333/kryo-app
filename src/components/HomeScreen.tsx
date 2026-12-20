@@ -367,7 +367,7 @@ export function HomeScreen({
                 key={meal.id}
                 className="ios-fade-up segment-card p-3 flex items-center justify-between gap-2.5"
               >
-                <FoodBadge art={meal.art} sizeClass="w-11 h-11" iconSize="text-xl" />
+                <FoodBadge art={meal.art} name={meal.name} sizeClass="w-11 h-11" iconSize="text-xl" />
 
                 <div className="flex-1 min-w-0">
                   <div className="text-[13px] font-bold text-obsidian truncate">{meal.name}</div>
@@ -427,7 +427,7 @@ export function HomeScreen({
                 key={food.id}
                 className="segment-card px-3 py-3 min-w-[228px] shrink-0 flex items-center gap-3 active:scale-[0.98] transition-transform"
               >
-                <FoodBadge art={food.art} sizeClass="w-10 h-10" iconSize="text-xl" />
+                <FoodBadge art={food.art} name={food.name} sizeClass="w-10 h-10" iconSize="text-xl" />
                 <div className="min-w-0 flex-1 space-y-1">
                   <div className="text-[13px] font-bold text-obsidian truncate leading-tight">
                     {food.name.split(',')[0]}
