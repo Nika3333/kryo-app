@@ -1,8 +1,30 @@
-import { ChevronLeft, Plus, Search } from 'lucide-react';
+import { ChevronLeft, Heart, Plus, Search, Sparkles } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { kryoApi } from '../api/client';
 import type { FoodItem } from '../types';
 import { FoodBadge } from './FoodBadge';
+
+const SAVED_FOODS_KEY = 'nutricio_saved_foods_v1';
+
+function readSavedFoods(): FoodItem[] {
+  try {
+    const raw = localStorage.getItem(SAVED_FOODS_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeSavedFoods(items: FoodItem[]) {
+  try {
+    localStorage.setItem(SAVED_FOODS_KEY, JSON.stringify(items));
+  } catch {
+    // ignore storage errors
+  }
+}
 
 interface SearchScreenProps {
   autoFocusSearch?: boolean;
@@ -34,6 +56,9 @@ export function SearchScreen({
   const [customGrams, setCustomGrams] = useState<string>('');
   const [showNewPage, setShowNewPage] = useState(false);
   const [savingFood, setSavingFood] = useState(false);
+  const [savedFoods, setSavedFoods] = useState<FoodItem[]>(() => readSavedFoods());
+  const [aiDesc, setAiDesc] = useState('');
+  const [aiFilling, setAiFilling] = useState(false);
   const [newFood, setNewFood] = useState({
     name: '',
     brand: '',
@@ -72,6 +97,63 @@ export function SearchScreen({
     }, 120);
     return () => clearTimeout(timer);
   }, [query, apiTab]);
+
+  const isSavedFood = (food: FoodItem) =>
+    savedFoods.some(f => f.id === food.id || f.name.toLowerCase() === food.name.toLowerCase());
+
+  const toggleSaveFood = (food: FoodItem) => {
+    setSavedFoods(prev => {
+      const exists = prev.some(
+        f => f.id === food.id || f.name.toLowerCase() === food.name.toLowerCase()
+      );
+      const next = exists
+        ? prev.filter(f => f.id !== food.id && f.name.toLowerCase() !== food.name.toLowerCase())
+        : [food, ...prev].slice(0, 60);
+      writeSavedFoods(next);
+      onToast(exists ? 'Removed from Saved' : 'Saved to Favorites');
+      return next;
+    });
+  };
+
+  const handleAiFillCustom = async () => {
+    if (!aiDesc.trim() || aiFilling) return;
+    setAiFilling(true);
+    try {
+      const res = await kryoApi.parseNaturalLog(aiDesc.trim());
+      if (res.items && res.items.length > 0) {
+        const totals = res.items.reduce(
+          (acc, it) => ({
+            grams: acc.grams + it.grams,
+            kcal: acc.kcal + it.kcal,
+            p: acc.p + it.p,
+            c: acc.c + it.c,
+            f: acc.f + it.f
+          }),
+          { grams: 0, kcal: 0, p: 0, c: 0, f: 0 }
+        );
+        const title =
+          res.items.length === 1
+            ? res.items[0].name
+            : res.items.map(i => i.name.split(',')[0]).join(' + ');
+        setNewFood({
+          name: title.slice(0, 80),
+          brand: 'Custom',
+          servingGrams: String(Math.max(10, Math.round(totals.grams))),
+          kcal: String(Math.round(totals.kcal)),
+          p: String(Math.round(totals.p * 10) / 10),
+          c: String(Math.round(totals.c * 10) / 10),
+          f: String(Math.round(totals.f * 10) / 10)
+        });
+        onToast('Filled with AI — review and Save');
+      } else {
+        onToast('Could not parse food description');
+      }
+    } catch {
+      onToast('AI fill failed — enter values manually');
+    } finally {
+      setAiFilling(false);
+    }
+  };
 
   const handleCreateFood = async () => {
     if (!newFood.name.trim() || !newFood.kcal) {
@@ -127,7 +209,32 @@ export function SearchScreen({
           <div className="px-2 text-[11px] font-bold uppercase tracking-wider text-slate-400">
             Details
           </div>
-          <div className="segment-card p-4 space-y-3 text-xs">
+          {/* AI Auto-Fill Helper */}
+        <div className="segment-card p-3.5 space-y-2">
+          <div className="flex items-center gap-1.5 text-xs font-extrabold text-obsidian">
+            <Sparkles className="w-3.5 h-3.5 text-violet-500" />
+            <span>Describe with AI (optional)</span>
+          </div>
+          <div className="flex gap-2">
+            <input
+              type="text"
+              value={aiDesc}
+              onChange={e => setAiDesc(e.target.value)}
+              placeholder="e.g. homemade chicken wrap with yogurt"
+              className="flex-1 px-3 py-2 rounded-xl bg-frost text-xs font-medium text-obsidian placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-cobalt/25"
+            />
+            <button
+              type="button"
+              disabled={aiFilling || !aiDesc.trim()}
+              onClick={handleAiFillCustom}
+              className="px-3.5 py-2 rounded-xl bg-violet-600 text-white text-xs font-bold disabled:opacity-45 shrink-0 active:scale-95 transition"
+            >
+              {aiFilling ? '...' : 'AI Fill'}
+            </button>
+          </div>
+        </div>
+
+        <div className="segment-card p-4 space-y-3 text-xs">
             <label className="block space-y-1">
               <span className="text-[11px] font-bold text-slate-400 px-1">Food Name</span>
               <input
@@ -288,6 +395,56 @@ export function SearchScreen({
         </div>
       </div>
 
+      {/* Saved Favorites inside Custom tab */}
+      {tab === 'Custom' && savedFoods.length > 0 && (
+        <div className="space-y-2 ios-fade-up">
+          <div className="px-1 text-[11px] font-bold uppercase tracking-wider text-slate-400">
+            Saved Favorites
+          </div>
+          <div className="space-y-2">
+            {savedFoods.map(food => (
+              <div
+                key={`fav_${food.id}`}
+                className="segment-card p-3 flex items-center justify-between gap-2.5"
+              >
+                <button
+                  onClick={() => {
+                    setSelectedFood(food);
+                    setDetailUnitMode('serving');
+                    setServingMult(1);
+                    setCustomGrams('');
+                  }}
+                  className="flex items-center gap-3 text-left flex-1 min-w-0"
+                >
+                  <FoodBadge art={food.art} name={food.name} sizeClass="w-10 h-10" iconSize="text-xl" />
+                  <div className="min-w-0 flex-1">
+                    <div className="text-[13px] font-bold text-obsidian truncate">{food.name}</div>
+                    <div className="text-[10.5px] font-medium text-slate-400 tabular-nums">
+                      {food.kcal} kcal · {food.p}g P
+                    </div>
+                  </div>
+                </button>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <button
+                    onClick={() => toggleSaveFood(food)}
+                    aria-label="Remove favorite"
+                    className="w-8 h-8 rounded-full bg-rose-50 text-rose-500 flex items-center justify-center active:scale-90 transition"
+                  >
+                    <Heart className="w-3.5 h-3.5 fill-current" />
+                  </button>
+                  <button
+                    onClick={() => onLogFood(food, 1)}
+                    className="w-8 h-8 rounded-full bg-cobalt text-white flex items-center justify-center active:scale-90 transition shadow-xs"
+                  >
+                    <Plus className="w-4 h-4 stroke-[2.5]" />
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
       {/* Food List */}
       <div className="space-y-2.5 ios-fade-up">
         {loading && foods.length === 0 ? (
@@ -356,152 +513,169 @@ export function SearchScreen({
         )}
       </div>
 
-      {/* Clean Floating Food Details Sheet */}
-      {selectedFood && (
-        <div
-          className="fixed inset-0 z-50 flex items-end md:items-center justify-center bg-obsidian/40 backdrop-blur-[3px] p-0 md:p-4"
-          onClick={() => setSelectedFood(null)}
-        >
+      {/* Clean Floating Food Details Sheet (Portaled to body so it ALWAYS centers on screen) */}
+      {selectedFood &&
+        createPortal(
           <div
-            onClick={e => e.stopPropagation()}
-            className="sheet-slide-up w-full max-w-[412px] bg-white rounded-t-[30px] md:rounded-[30px] p-5 pb-[max(1.5rem,env(safe-area-inset-bottom))] space-y-4 shadow-2xl"
+            className="fixed inset-0 z-[70] flex items-end md:items-center justify-center bg-obsidian/45 backdrop-blur-[3px] p-0 md:p-4"
+            onClick={() => setSelectedFood(null)}
           >
-            <div className="w-10 h-1 rounded-full bg-slate-200 mx-auto md:hidden" />
+            <div
+              onClick={e => e.stopPropagation()}
+              className="sheet-slide-up w-full max-w-[412px] bg-white rounded-t-[30px] md:rounded-[30px] p-5 pb-[max(1.5rem,env(safe-area-inset-bottom))] space-y-4 shadow-2xl"
+            >
+              <div className="w-10 h-1 rounded-full bg-slate-200 mx-auto md:hidden" />
 
-            <div className="flex items-start justify-between gap-3">
-              <div className="flex items-center gap-3 min-w-0">
-                <FoodBadge
-                  art={selectedFood.art}
-                  name={selectedFood.name}
-                  sizeClass="w-14 h-14"
-                  iconSize="text-3xl"
-                />
-                <div className="min-w-0">
-                  <div className="text-[11px] font-bold text-cobalt truncate">
-                    {selectedFood.brand === 'AI QUICK' ? 'Logged Meal' : selectedFood.brand}
+              <div className="flex items-start justify-between gap-3">
+                <div className="flex items-center gap-3 min-w-0">
+                  <FoodBadge
+                    art={selectedFood.art}
+                    name={selectedFood.name}
+                    sizeClass="w-14 h-14"
+                    iconSize="text-3xl"
+                  />
+                  <div className="min-w-0">
+                    <div className="text-[11px] font-bold text-cobalt truncate">
+                      {selectedFood.brand === 'AI QUICK' ? 'Logged Meal' : selectedFood.brand}
+                    </div>
+                    <h3 className="text-[17px] font-extrabold text-obsidian leading-snug">
+                      {selectedFood.name}
+                    </h3>
                   </div>
-                  <h3 className="text-[17px] font-extrabold text-obsidian leading-snug">
-                    {selectedFood.name}
-                  </h3>
                 </div>
-              </div>
-              <button
-                onClick={() => setSelectedFood(null)}
-                aria-label="Close food details"
-                className="w-8 h-8 rounded-full bg-frost text-slate-500 flex items-center justify-center shrink-0 active:scale-95 transition"
-              >
-                <span className="text-base leading-none font-bold">×</span>
-              </button>
-            </div>
-
-            <div className="grid grid-cols-2 gap-1 p-1 rounded-full bg-frost text-xs">
-              <button
-                onClick={() => {
-                  setDetailUnitMode('serving');
-                  setCustomGrams('');
-                }}
-                className={`py-2 rounded-full font-bold transition ${
-                  detailUnitMode === 'serving' && !hasCustomGrams
-                    ? 'bg-white text-obsidian shadow-xs'
-                    : 'text-slate-500'
-                }`}
-              >
-                Serving ({selectedFood.serving})
-              </button>
-              <button
-                onClick={() => {
-                  setDetailUnitMode('100g');
-                  setCustomGrams('');
-                }}
-                className={`py-2 rounded-full font-bold transition ${
-                  detailUnitMode === '100g' && !hasCustomGrams
-                    ? 'bg-white text-obsidian shadow-xs'
-                    : 'text-slate-500'
-                }`}
-              >
-                Per 100g
-              </button>
-            </div>
-
-            {/* Multiplier Pills & Custom Grams */}
-            <div className="space-y-2">
-              <div className="flex items-center gap-1.5">
-                {[0.5, 1, 1.5, 2, 3].map(m => (
+                <div className="flex items-center gap-1.5 shrink-0">
                   <button
-                    key={m}
-                    onClick={() => {
-                      setServingMult(m);
-                      setCustomGrams('');
-                    }}
-                    className={`flex-1 py-1.5 rounded-full text-xs font-bold tabular-nums transition ${
-                      !hasCustomGrams && servingMult === m
-                        ? 'bg-cobalt text-white shadow-xs'
-                        : 'bg-frost text-slate-600'
+                    onClick={() => toggleSaveFood(selectedFood)}
+                    aria-label={isSavedFood(selectedFood) ? 'Unsave food' : 'Save food'}
+                    className={`w-8 h-8 rounded-full flex items-center justify-center active:scale-90 transition ${
+                      isSavedFood(selectedFood)
+                        ? 'bg-rose-50 text-rose-500'
+                        : 'bg-frost text-slate-400'
                     }`}
                   >
-                    {m}x
+                    <Heart
+                      className={`w-4 h-4 ${isSavedFood(selectedFood) ? 'fill-current' : ''}`}
+                    />
                   </button>
-                ))}
-              </div>
-              <div className="flex items-center gap-2">
-                <input
-                  type="text"
-                  inputMode="decimal"
-                  value={customGrams}
-                  onChange={e => setCustomGrams(e.target.value)}
-                  placeholder={`Custom grams (default ${detailGrams}g)`}
-                  className="flex-1 px-3.5 py-2 rounded-full bg-frost text-xs font-semibold text-obsidian placeholder-slate-400 tabular-nums focus:outline-none focus:ring-2 focus:ring-cobalt/25"
-                />
-                {hasCustomGrams && (
                   <button
-                    onClick={() => setCustomGrams('')}
-                    className="px-3 py-2 rounded-full bg-frost text-[11px] font-bold text-slate-500"
+                    onClick={() => setSelectedFood(null)}
+                    aria-label="Close food details"
+                    className="w-8 h-8 rounded-full bg-frost text-slate-500 flex items-center justify-center active:scale-95 transition"
                   >
-                    Reset
+                    <span className="text-base leading-none font-bold">×</span>
                   </button>
-                )}
+                </div>
               </div>
-            </div>
 
-            <div className="grid grid-cols-4 gap-2 text-center tabular-nums">
-              <div className="p-2.5 rounded-2xl bg-orange-50">
-                <div className="text-[10px] font-semibold text-orange-600">kcal</div>
-                <div className="font-extrabold text-[15px] text-orange-700 mt-0.5">
-                  {Math.round(selectedFood.kcal * detailRatio)}
-                </div>
+              <div className="grid grid-cols-2 gap-1 p-1 rounded-full bg-frost text-xs">
+                <button
+                  onClick={() => {
+                    setDetailUnitMode('serving');
+                    setCustomGrams('');
+                  }}
+                  className={`py-2 rounded-full font-bold transition ${
+                    detailUnitMode === 'serving' && !hasCustomGrams
+                      ? 'bg-white text-obsidian shadow-xs'
+                      : 'text-slate-500'
+                  }`}
+                >
+                  Serving ({selectedFood.serving})
+                </button>
+                <button
+                  onClick={() => {
+                    setDetailUnitMode('100g');
+                    setCustomGrams('');
+                  }}
+                  className={`py-2 rounded-full font-bold transition ${
+                    detailUnitMode === '100g' && !hasCustomGrams
+                      ? 'bg-white text-obsidian shadow-xs'
+                      : 'text-slate-500'
+                  }`}
+                >
+                  Per 100g
+                </button>
               </div>
-              <div className="p-2.5 rounded-2xl bg-emerald-50">
-                <div className="text-[10px] font-semibold text-emerald-600">Protein</div>
-                <div className="font-extrabold text-[15px] text-emerald-700 mt-0.5">
-                  {(selectedFood.p * detailRatio).toFixed(1)}g
-                </div>
-              </div>
-              <div className="p-2.5 rounded-2xl bg-yellow-50">
-                <div className="text-[10px] font-semibold text-yellow-600">Carbs</div>
-                <div className="font-extrabold text-[15px] text-yellow-700 mt-0.5">
-                  {(selectedFood.c * detailRatio).toFixed(1)}g
-                </div>
-              </div>
-              <div className="p-2.5 rounded-2xl bg-orange-50">
-                <div className="text-[10px] font-semibold text-orange-600">Fat</div>
-                <div className="font-extrabold text-[15px] text-orange-700 mt-0.5">
-                  {(selectedFood.f * detailRatio).toFixed(1)}g
-                </div>
-              </div>
-            </div>
 
-            <button
-              onClick={() => {
-                onLogFood(selectedFood, detailRatio);
-                setSelectedFood(null);
-              }}
-              className="w-full py-3.5 rounded-full bg-cobalt text-white text-sm font-bold active:scale-[0.98] transition shadow-md"
-            >
-              Log {detailLabel}
-            </button>
-          </div>
-        </div>
-      )}
+              {/* Multiplier Pills & Custom Grams */}
+              <div className="space-y-2">
+                <div className="flex items-center gap-1.5">
+                  {[0.5, 1, 1.5, 2, 3].map(m => (
+                    <button
+                      key={m}
+                      onClick={() => {
+                        setServingMult(m);
+                        setCustomGrams('');
+                      }}
+                      className={`flex-1 py-1.5 rounded-full text-xs font-bold tabular-nums transition ${
+                        !hasCustomGrams && servingMult === m
+                          ? 'bg-cobalt text-white shadow-xs'
+                          : 'bg-frost text-slate-600'
+                      }`}
+                    >
+                      {m}x
+                    </button>
+                  ))}
+                </div>
+                <div className="flex items-center gap-2">
+                  <input
+                    type="text"
+                    inputMode="decimal"
+                    value={customGrams}
+                    onChange={e => setCustomGrams(e.target.value)}
+                    placeholder={`Custom grams (default ${detailGrams}g)`}
+                    className="flex-1 px-3.5 py-2 rounded-full bg-frost text-xs font-semibold text-obsidian placeholder-slate-400 tabular-nums focus:outline-none focus:ring-2 focus:ring-cobalt/25"
+                  />
+                  {hasCustomGrams && (
+                    <button
+                      onClick={() => setCustomGrams('')}
+                      className="px-3 py-2 rounded-full bg-frost text-[11px] font-bold text-slate-500"
+                    >
+                      Reset
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              <div className="grid grid-cols-4 gap-2 text-center tabular-nums">
+                <div className="p-2.5 rounded-2xl bg-orange-50">
+                  <div className="text-[10px] font-semibold text-orange-600">kcal</div>
+                  <div className="font-extrabold text-[15px] text-orange-700 mt-0.5">
+                    {Math.round(selectedFood.kcal * detailRatio)}
+                  </div>
+                </div>
+                <div className="p-2.5 rounded-2xl bg-emerald-50">
+                  <div className="text-[10px] font-semibold text-emerald-600">Protein</div>
+                  <div className="font-extrabold text-[15px] text-emerald-700 mt-0.5">
+                    {(selectedFood.p * detailRatio).toFixed(1)}g
+                  </div>
+                </div>
+                <div className="p-2.5 rounded-2xl bg-yellow-50">
+                  <div className="text-[10px] font-semibold text-yellow-600">Carbs</div>
+                  <div className="font-extrabold text-[15px] text-yellow-700 mt-0.5">
+                    {(selectedFood.c * detailRatio).toFixed(1)}g
+                  </div>
+                </div>
+                <div className="p-2.5 rounded-2xl bg-orange-50">
+                  <div className="text-[10px] font-semibold text-orange-600">Fat</div>
+                  <div className="font-extrabold text-[15px] text-orange-700 mt-0.5">
+                    {(selectedFood.f * detailRatio).toFixed(1)}g
+                  </div>
+                </div>
+              </div>
+
+              <button
+                onClick={() => {
+                  onLogFood(selectedFood, detailRatio);
+                  setSelectedFood(null);
+                }}
+                className="w-full py-3.5 rounded-full bg-cobalt text-white text-sm font-bold active:scale-[0.98] transition shadow-md"
+              >
+                Log {detailLabel}
+              </button>
+            </div>
+          </div>,
+          document.body
+        )}
     </div>
   );
 }
