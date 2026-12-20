@@ -2019,48 +2019,6 @@ export function createV1Router(db: DbAdapter): Router {
     }
   });
 
-  // Edit a support ticket (owner OR admin)
-  router.put('/support/tickets/:id', async (req, res, next) => {
-    try {
-      const userId = String(res.locals.userId);
-      const id = sanitizeText(req.params.id, 60);
-      const message = sanitizeText(req.body?.message, 1500);
-      if (!message || message.length < 3) {
-        res.status(400).json({ error: 'Message cannot be empty.' });
-        return;
-      }
-      const me = await db.queryOne<{ email: string | null }>(
-        'SELECT email FROM users WHERE id = $1',
-        [userId]
-      );
-      const ticket = await db.queryOne<{ id: string; user_id: string }>(
-        'SELECT id, user_id FROM support_tickets WHERE id = $1',
-        [id]
-      );
-      if (!ticket) {
-        res.status(404).json({ error: 'Ticket not found' });
-        return;
-      }
-      if (ticket.user_id !== userId && !isAdminEmail(me?.email)) {
-        res.status(403).json({ error: 'Forbidden' });
-        return;
-      }
-      const rawCat = sanitizeText(req.body?.category, 40);
-      if (rawCat && ALLOWED_TICKET_CATEGORIES.has(rawCat)) {
-        await db.execute('UPDATE support_tickets SET message = $1, category = $2 WHERE id = $3', [
-          message,
-          rawCat,
-          id
-        ]);
-      } else {
-        await db.execute('UPDATE support_tickets SET message = $1 WHERE id = $2', [message, id]);
-      }
-      res.json({ ok: true, id, message, category: rawCat || undefined });
-    } catch (err) {
-      next(err);
-    }
-  });
-
   // Delete a support ticket & its chat messages (owner OR admin)
   router.delete('/support/tickets/:id', async (req, res, next) => {
     try {

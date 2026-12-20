@@ -1,4 +1,4 @@
-import { Camera, ChevronLeft, ChevronRight, Eye, EyeOff, LifeBuoy, Lock, LogOut, MessageCircle, Moon, Pencil, Send, Sparkles, Sun, Trash2 } from 'lucide-react';
+import { Camera, ChevronLeft, ChevronRight, Eye, EyeOff, LifeBuoy, Lock, LogOut, MessageCircle, Moon, Send, Sparkles, Sun, Trash2 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { kryoApi } from '../api/client';
 import type { UserProfile } from '../types';
@@ -152,8 +152,6 @@ export function ProfileScreen({
   >([]);
   const [replyDrafts, setReplyDrafts] = useState<Record<string, string>>({});
   const [replyingId, setReplyingId] = useState<string | null>(null);
-  const [editingTicketId, setEditingTicketId] = useState<string | null>(null);
-  const [editingTicketText, setEditingTicketText] = useState('');
   const [activeChatTicket, setActiveChatTicket] = useState<{
     id: string;
     category: string;
@@ -173,6 +171,37 @@ export function ProfileScreen({
   >([]);
   const [chatDraft, setChatDraft] = useState('');
   const [chatSending, setChatSending] = useState(false);
+  const supportChatEndRef = useRef<HTMLDivElement | null>(null);
+
+  // Live polling for active support chat thread (every 2.5s while visible)
+  useEffect(() => {
+    if (!supportOpen || !activeChatTicket) return;
+    const ticketId = activeChatTicket.id;
+    const poll = () => {
+      if (document.hidden) return;
+      kryoApi
+        .getSupportMessages(ticketId)
+        .then(res => {
+          setChatMessages(prev => {
+            const next = res.items || [];
+            if (prev.length === next.length && prev[prev.length - 1]?.id === next[next.length - 1]?.id) {
+              return prev;
+            }
+            return next;
+          });
+        })
+        .catch(() => {});
+    };
+    const timer = window.setInterval(poll, 2500);
+    return () => window.clearInterval(timer);
+  }, [supportOpen, activeChatTicket]);
+
+  // Auto-scroll smoothly when new support messages arrive
+  useEffect(() => {
+    if (activeChatTicket && supportChatEndRef.current) {
+      supportChatEndRef.current.scrollIntoView({ behavior: 'smooth' });
+    }
+  }, [chatMessages.length, activeChatTicket]);
   const [cropZoom, setCropZoom] = useState(1);
   const [cropOffset, setCropOffset] = useState({ x: 0, y: 0 });
   const [savingCrop, setSavingCrop] = useState(false);
@@ -479,24 +508,6 @@ export function ProfileScreen({
     }
   }
 
-  async function handleSaveTicketEdit(ticketId: string) {
-    const msg = editingTicketText.trim();
-    if (msg.length < 3) {
-      onToast('Message is too short');
-      return;
-    }
-    try {
-      await kryoApi.updateSupportTicket(ticketId, { message: msg });
-      setSupportTickets(prev => prev.map(t => (t.id === ticketId ? { ...t, message: msg } : t)));
-      setAdminTickets(prev => prev.map(t => (t.id === ticketId ? { ...t, message: msg } : t)));
-      setEditingTicketId(null);
-      setEditingTicketText('');
-      onToast('Report updated');
-    } catch {
-      onToast('Could not update report');
-    }
-  }
-
   async function handleDeleteTicket(ticketId: string) {
     try {
       await kryoApi.deleteSupportTicket(ticketId);
@@ -640,6 +651,7 @@ export function ProfileScreen({
               );
             })
           )}
+          <div ref={supportChatEndRef} />
         </div>
 
         <form
@@ -740,36 +752,9 @@ export function ProfileScreen({
                     </span>
                   </div>
 
-                  {editingTicketId === t.id ? (
-                    <div className="space-y-2">
-                      <textarea
-                        rows={3}
-                        value={editingTicketText}
-                        onChange={e => setEditingTicketText(e.target.value)}
-                        className="w-full p-2.5 rounded-xl bg-frost text-xs font-medium text-obsidian focus:outline-none focus:ring-2 focus:ring-cobalt/25 resize-none"
-                      />
-                      <div className="grid grid-cols-2 gap-2">
-                        <button
-                          type="button"
-                          onClick={() => setEditingTicketId(null)}
-                          className="py-1.5 rounded-full bg-frost text-slate-600 text-[11px] font-bold"
-                        >
-                          Discard
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleSaveTicketEdit(t.id)}
-                          className="py-1.5 rounded-full bg-cobalt text-white text-[11px] font-bold"
-                        >
-                          Save
-                        </button>
-                      </div>
-                    </div>
-                  ) : (
-                    <p className="text-xs text-slate-600 leading-relaxed whitespace-pre-line">
-                      {t.message}
-                    </p>
-                  )}
+                  <p className="text-xs text-slate-600 leading-relaxed whitespace-pre-line">
+                    {t.message}
+                  </p>
 
                   {t.adminReply && (
                     <div className="p-2.5 rounded-xl bg-cobalt-soft/80 text-xs text-obsidian">
@@ -787,22 +772,20 @@ export function ProfileScreen({
                       <MessageCircle className="w-3.5 h-3.5" />
                       <span>Open Chat</span>
                     </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setEditingTicketId(t.id);
-                        setEditingTicketText(t.message);
-                      }}
-                      aria-label="Edit ticket"
-                      className="w-8 h-8 rounded-full bg-frost text-slate-500 flex items-center justify-center active:scale-90 transition"
-                    >
-                      <Pencil className="w-3.5 h-3.5" />
-                    </button>
+                    {t.status !== 'resolved' && (
+                      <button
+                        type="button"
+                        onClick={() => handleAdminReply(t.id, 'resolved')}
+                        className="px-3 py-2 rounded-full bg-emerald-50 text-emerald-600 text-[11px] font-bold active:scale-95 transition shrink-0"
+                      >
+                        Resolve
+                      </button>
+                    )}
                     <button
                       type="button"
                       onClick={() => handleDeleteTicket(t.id)}
                       aria-label="Delete ticket"
-                      className="w-8 h-8 rounded-full bg-rose-50 text-rose-500 flex items-center justify-center active:scale-90 transition"
+                      className="w-8 h-8 rounded-full bg-rose-50 text-rose-500 flex items-center justify-center active:scale-90 transition shrink-0"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>
@@ -882,36 +865,9 @@ export function ProfileScreen({
                       {t.status}
                     </span>
                   </div>
-                  {editingTicketId === t.id ? (
-                    <div className="space-y-2">
-                      <textarea
-                        rows={3}
-                        value={editingTicketText}
-                        onChange={e => setEditingTicketText(e.target.value)}
-                        className="w-full p-2.5 rounded-xl bg-frost text-xs font-medium text-obsidian focus:outline-none focus:ring-2 focus:ring-cobalt/25 resize-none"
-                      />
-                      <div className="grid grid-cols-2 gap-2">
-                        <button
-                          type="button"
-                          onClick={() => setEditingTicketId(null)}
-                          className="py-1.5 rounded-full bg-frost text-slate-600 text-[11px] font-bold"
-                        >
-                          Discard
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleSaveTicketEdit(t.id)}
-                          className="py-1.5 rounded-full bg-cobalt text-white text-[11px] font-bold"
-                        >
-                          Save
-                        </button>
-                      </div>
-                    </div>
-                  ) : (
-                    <p className="text-xs text-slate-600 leading-relaxed whitespace-pre-line">
-                      {t.message}
-                    </p>
-                  )}
+                  <p className="text-xs text-slate-600 leading-relaxed whitespace-pre-line">
+                    {t.message}
+                  </p>
                   {t.adminReply && (
                     <div className="p-2.5 rounded-xl bg-cobalt-soft/80 text-xs text-obsidian space-y-0.5">
                       <div className="text-[10px] font-bold text-cobalt">Support Reply</div>
@@ -929,20 +885,9 @@ export function ProfileScreen({
                     </button>
                     <button
                       type="button"
-                      onClick={() => {
-                        setEditingTicketId(t.id);
-                        setEditingTicketText(t.message);
-                      }}
-                      aria-label="Edit report"
-                      className="w-8 h-8 rounded-full bg-frost text-slate-500 flex items-center justify-center active:scale-90 transition"
-                    >
-                      <Pencil className="w-3.5 h-3.5" />
-                    </button>
-                    <button
-                      type="button"
                       onClick={() => handleDeleteTicket(t.id)}
                       aria-label="Delete report"
-                      className="w-8 h-8 rounded-full bg-rose-50 text-rose-500 flex items-center justify-center active:scale-90 transition"
+                      className="w-8 h-8 rounded-full bg-rose-50 text-rose-500 flex items-center justify-center active:scale-90 transition shrink-0"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>

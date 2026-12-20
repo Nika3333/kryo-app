@@ -411,13 +411,6 @@ export const kryoApi = {
     });
   },
 
-  updateSupportTicket(id: string, payload: { message: string; category?: string }) {
-    return request<{ ok: boolean; id: string; message: string; category?: string }>(
-      `/v1/support/tickets/${encodeURIComponent(id)}`,
-      { method: 'PUT', body: JSON.stringify(payload) }
-    );
-  },
-
   deleteSupportTicket(id: string) {
     return request<{ ok: boolean; id: string }>(
       `/v1/support/tickets/${encodeURIComponent(id)}`,
