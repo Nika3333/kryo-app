@@ -442,6 +442,10 @@ export default function App() {
                 onUpdateMeal={handleUpdateMeal}
                 onDeleteMeal={handleDeleteMeal}
                 onSelectDate={handleSelectDate}
+                onOpenAddForDate={d => {
+                  setSelectedDate(d);
+                  setAddMealOpen(true);
+                }}
               />
             )}
             {currentScreen === 'search' && (
@@ -471,6 +475,10 @@ export default function App() {
                 onApplyCheckInSuccess={() => refreshData(selectedDate)}
                 onProfileUpdated={setProfile}
                 onToast={showToast}
+                onOpenAddForDate={d => {
+                  setSelectedDate(d);
+                  setAddMealOpen(true);
+                }}
               />
             )}
             {currentScreen === 'profile' && (
@@ -582,9 +590,6 @@ export default function App() {
           {/* Add Meal Slide-Up Sheet Overlay */}
           {addMealOpen && (
             <AddMealHubScreen
-              selectedDate={selectedDate}
-              todayStr={todayStr}
-              onSelectDate={handleSelectDate}
               onClose={() => setAddMealOpen(false)}
               onNavigate={handleNavigate}
               onOpenSearch={handleOpenSearch}

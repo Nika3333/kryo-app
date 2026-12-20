@@ -54,6 +54,7 @@ interface HomeScreenProps {
   ) => Promise<void>;
   onDeleteMeal: (id: string) => void;
   onSelectDate: (date: string) => void;
+  onOpenAddForDate?: (date: string) => void;
 }
 
 function compactKcal(val: number): string {
@@ -69,7 +70,8 @@ export function HomeScreen({
   onQuickLogFood,
   onUpdateMeal,
   onDeleteMeal,
-  onSelectDate: _onSelectDate
+  onSelectDate: _onSelectDate,
+  onOpenAddForDate
 }: HomeScreenProps) {
   const { targets, totals, remaining, meals, recommended, date } = daily;
   const [bubbleDay, setBubbleDay] = useState<DailyLogsResponse | null>(null);
@@ -1189,6 +1191,23 @@ export function HomeScreen({
                   </div>
                 )}
               </div>
+
+              {onOpenAddForDate && (
+                <div className="px-4 pb-4 pt-1 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const target = bubbleDay.date;
+                      setBubbleDay(null);
+                      onOpenAddForDate(target);
+                    }}
+                    className="w-full py-2.5 rounded-full bg-cobalt text-white text-xs font-extrabold flex items-center justify-center gap-1.5 shadow-sm active:scale-95 transition"
+                  >
+                    <Plus className="w-4 h-4 stroke-[2.5]" />
+                    <span>Add Meal to {formatDateLabel(bubbleDay.date)}</span>
+                  </button>
+                </div>
+              )}
             </div>
           </div>
         );

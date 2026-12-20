@@ -1,4 +1,4 @@
-import { ChevronLeft, ChevronRight, Flame, X } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Flame, Plus, X } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { kryoApi } from '../api/client';
@@ -11,6 +11,7 @@ interface StatisticsScreenProps {
   onApplyCheckInSuccess: () => Promise<void>;
   onProfileUpdated: (updated: UserProfile) => void;
   onToast: (msg: string) => void;
+  onOpenAddForDate?: (date: string) => void;
 }
 
 type GraphStyle = 'bars' | 'line';
@@ -39,7 +40,8 @@ export function StatisticsScreen({
   weekDays,
   onApplyCheckInSuccess,
   onProfileUpdated,
-  onToast
+  onToast,
+  onOpenAddForDate
 }: StatisticsScreenProps) {
   const [analytics, setAnalytics] = useState<ExpenditureAnalytics | null>(null);
   const [monthLogs, setMonthLogs] = useState<WeeklyDaySummary[]>(weekDays);
@@ -874,6 +876,21 @@ export function StatisticsScreen({
                       </div>
                     ))}
                   </div>
+                )}
+
+                {onOpenAddForDate && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const target = selectedDay.date;
+                      setSelectedDay(null);
+                      onOpenAddForDate(target);
+                    }}
+                    className="w-full py-2.5 mt-1 rounded-full bg-cobalt text-white text-xs font-extrabold flex items-center justify-center gap-1.5 shadow-sm active:scale-95 transition"
+                  >
+                    <Plus className="w-4 h-4 stroke-[2.5]" />
+                    <span>Add Meal to this Day</span>
+                  </button>
                 )}
               </div>
             </div>
