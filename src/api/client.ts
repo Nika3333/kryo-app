@@ -90,6 +90,25 @@ export const kryoApi = {
     );
   },
 
+  getRecommendedRecipes() {
+    return request<{
+      items: Array<{
+        id: string;
+        name: string;
+        category: string;
+        area: string;
+        imageUrl: string;
+        ingredients: string[];
+        instructions: string;
+        kcal: number;
+        p: number;
+        c: number;
+        f: number;
+        servingGrams: number;
+      }>;
+    }>('/v1/recipes/recommended');
+  },
+
   logMeal(payload: {
     name: string;
     art: string;

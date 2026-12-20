@@ -1229,16 +1229,149 @@ export function createV1Router(db: DbAdapter): Router {
         params
       );
 
+      let items = rows.map(formatFood);
+
+      // Live multilingual fallback via Open Food Facts when local matches are sparse
+      if (q && q.length >= 2 && tab !== 'Custom' && items.length < 4) {
+        try {
+          const offUrl = `https://world.openfoodfacts.org/cgi/search.pl?search_terms=${encodeURIComponent(q)}&search_simple=1&action=process&json=1&page_size=8&fields=code,product_name,product_name_en,brands,serving_size,nutriments,nutriscore_grade`;
+          const offRes = await fetch(offUrl, {
+            signal: AbortSignal.timeout(4500),
+            headers: { 'User-Agent': 'NutricioApp/1.0 (https://kryo-app.onrender.com)' }
+          });
+          if (offRes.ok) {
+            const offData = (await offRes.json()) as {
+              products?: Array<{
+                code?: string;
+                product_name?: string;
+                product_name_en?: string;
+                brands?: string;
+                serving_size?: string;
+                nutriscore_grade?: string;
+                nutriments?: Record<string, unknown>;
+              }>;
+            };
+            const existingNames = new Set(items.map(i => i.name.toLowerCase()));
+            for (const p of offData.products || []) {
+              const prodName = sanitizeText(p.product_name || p.product_name_en, 100);
+              if (!prodName || existingNames.has(prodName.toLowerCase())) continue;
+              const n = p.nutriments || {};
+              const kcal = Math.round(Number(n['energy-kcal_100g'] ?? n['energy-kcal'] ?? 0));
+              if (!Number.isFinite(kcal) || kcal <= 0) continue;
+              existingNames.add(prodName.toLowerCase());
+              items.push({
+                id: `off_${p.code || prodName.slice(0, 12)}`,
+                name: prodName,
+                art: 'ph-package',
+                brand: sanitizeText(p.brands, 40) || 'Open Food Facts',
+                category: 'Verified DB',
+                serving: '100g',
+                servingGrams: 100,
+                kcal,
+                p: Math.round((Number(n.proteins_100g ?? 0) || 0) * 10) / 10,
+                c: Math.round((Number(n.carbohydrates_100g ?? 0) || 0) * 10) / 10,
+                f: Math.round((Number(n.fat_100g ?? 0) || 0) * 10) / 10,
+                fiber: Math.round((Number(n.fiber_100g ?? 0) || 0) * 10) / 10,
+                potassium: 0,
+                iron: 0,
+                verified: true,
+                upc: typeof p.code === 'string' && /^\d{6,14}$/.test(p.code) ? p.code : null,
+                nutriGrade: String(p.nutriscore_grade || 'B').toUpperCase().slice(0, 1),
+                sugar: Math.round((Number(n.sugars_100g ?? 0) || 0) * 10) / 10,
+                sodium: Math.round((Number(n.sodium_100g ?? 0) || 0) * 1000)
+              });
+            }
+          }
+        } catch {
+          // Live Open Food Facts fallback is best-effort
+        }
+      }
+
       res.json({
         query: q,
         tab,
         totalVerifiedLabel: `${verifiedCount} VERIFIED`,
         verifiedCount,
-        items: rows.map(formatFood)
+        items
       });
     } catch (err) {
       next(err);
     }
+  });
+
+  // Real human-made recipes with real food photography (TheMealDB open API, cached 30m)
+  let recipesCache: { fetchedAt: number; items: Array<Record<string, unknown>> } = {
+    fetchedAt: 0,
+    items: []
+  };
+
+  router.get('/recipes/recommended', async (_req, res) => {
+    const nowMs = Date.now();
+    if (recipesCache.items.length > 0 && nowMs - recipesCache.fetchedAt < 30 * 60_000) {
+      res.json({ items: recipesCache.items });
+      return;
+    }
+
+    const searches = ['chicken', 'salmon', 'beef', 'salad'];
+    const collected: Array<Record<string, unknown>> = [];
+    const seenIds = new Set<string>();
+
+    await Promise.all(
+      searches.map(async term => {
+        try {
+          const r = await fetch(
+            `https://www.themealdb.com/api/json/v1/1/search.php?s=${encodeURIComponent(term)}`,
+            { signal: AbortSignal.timeout(5000) }
+          );
+          if (!r.ok) return;
+          const data = (await r.json()) as { meals?: Array<Record<string, string | null>> | null };
+          for (const m of (data.meals || []).slice(0, 2)) {
+            const id = m.idMeal || '';
+            if (!id || seenIds.has(id) || !m.strMealThumb) continue;
+            seenIds.add(id);
+
+            const ingredients: string[] = [];
+            for (let i = 1; i <= 14; i++) {
+              const ing = (m[`strIngredient${i}`] || '').trim();
+              const meas = (m[`strMeasure${i}`] || '').trim();
+              if (ing) ingredients.push(meas ? `${meas} ${ing}` : ing);
+            }
+
+            // Practical per-serving macro estimate by category
+            const cat = `${m.strCategory || ''} ${m.strMeal || ''}`.toLowerCase();
+            const isSalad = /salad|vegetarian|side/.test(cat);
+            const isSeafood = /seafood|salmon|fish/.test(cat);
+            const isBeef = /beef|steak|lamb/.test(cat);
+            const kcal = isSalad ? 320 : isSeafood ? 440 : isBeef ? 540 : 460;
+            const p = isSalad ? 18 : isSeafood ? 36 : isBeef ? 42 : 40;
+            const c = isSalad ? 24 : isSeafood ? 28 : isBeef ? 32 : 34;
+            const f = isSalad ? 16 : isSeafood ? 20 : isBeef ? 26 : 18;
+
+            collected.push({
+              id: `mdb_${id}`,
+              name: m.strMeal || 'Chef Recipe',
+              category: m.strCategory || 'Main',
+              area: m.strArea || 'International',
+              imageUrl: m.strMealThumb,
+              ingredients,
+              instructions: (m.strInstructions || '').trim(),
+              kcal,
+              p,
+              c,
+              f,
+              servingGrams: isSalad ? 280 : 340
+            });
+          }
+        } catch {
+          // Best-effort external recipe fetch
+        }
+      })
+    );
+
+    if (collected.length > 0) {
+      recipesCache = { fetchedAt: nowMs, items: collected.slice(0, 8) };
+    }
+    res.json({ items: recipesCache.items });
   });
 
   // Create custom food item scoped strictly to the authenticated user

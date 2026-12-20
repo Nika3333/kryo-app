@@ -335,84 +335,104 @@ export function SearchScreen({
         )}
       </div>
 
-      {/* Expandable Inspector Drawer */}
+      {/* Clean Floating Food Details Sheet */}
       {selectedFood && (
-        <div className="ios-fade-up hero-obsidian-card p-5 space-y-3.5">
-          <div className="flex items-start justify-between gap-2">
-            <div className="flex items-center gap-3">
-              <div className="w-11 h-11 rounded-2xl bg-white/20 text-white flex items-center justify-center shrink-0">
-                <i className={`ph-duotone ${selectedFood.art} text-2xl`} />
-              </div>
-              <div>
-                <span className="text-[11px] font-semibold text-white/75">
-                  {selectedFood.brand}
-                </span>
-                <h3 className="text-sm font-extrabold text-white">{selectedFood.name}</h3>
-              </div>
-            </div>
-            <button
-              onClick={() => setSelectedFood(null)}
-              className="text-xs font-semibold text-white/75 hover:text-white px-2 py-1"
-            >
-              Close
-            </button>
-          </div>
-
-          <div className="flex bg-white/15 p-1 rounded-full text-xs">
-            <button
-              onClick={() => setDetailUnitMode('serving')}
-              className={`flex-1 py-1.5 rounded-full font-bold transition ${
-                detailUnitMode === 'serving' ? 'bg-white text-cobalt' : 'text-white/80'
-              }`}
-            >
-              Serving ({selectedFood.serving})
-            </button>
-            <button
-              onClick={() => setDetailUnitMode('100g')}
-              className={`flex-1 py-1.5 rounded-full font-bold transition ${
-                detailUnitMode === '100g' ? 'bg-white text-cobalt' : 'text-white/80'
-              }`}
-            >
-              Per 100g
-            </button>
-          </div>
-
-          <div className="grid grid-cols-4 gap-2 text-center tabular-nums text-xs bg-white/15 p-3 rounded-2xl">
-            <div>
-              <div className="text-[10px] text-white/70">Calories</div>
-              <div className="font-extrabold text-sm">
-                {Math.round(selectedFood.kcal * detailRatio)}
-              </div>
-            </div>
-            <div>
-              <div className="text-[10px] text-white/70">Protein</div>
-              <div className="font-extrabold text-sm">
-                {(selectedFood.p * detailRatio).toFixed(1)}g
-              </div>
-            </div>
-            <div>
-              <div className="text-[10px] text-white/70">Carbs</div>
-              <div className="font-extrabold text-sm">
-                {(selectedFood.c * detailRatio).toFixed(1)}g
-              </div>
-            </div>
-            <div>
-              <div className="text-[10px] text-white/70">Fat</div>
-              <div className="font-extrabold text-sm">
-                {(selectedFood.f * detailRatio).toFixed(1)}g
-              </div>
-            </div>
-          </div>
-
-          <button
-            onClick={() => {
-              onLogFood(selectedFood, detailRatio);
-              setSelectedFood(null);
-            }}
-            className="w-full py-3 rounded-full bg-white text-cobalt text-xs font-extrabold active:scale-95 transition shadow-sm"
+        <div
+          className="fixed inset-0 z-50 flex items-end md:items-center justify-center bg-obsidian/40 backdrop-blur-[3px] p-0 md:p-4"
+          onClick={() => setSelectedFood(null)}
+        >
+          <div
+            onClick={e => e.stopPropagation()}
+            className="sheet-slide-up w-full max-w-[412px] bg-white rounded-t-[30px] md:rounded-[30px] p-5 pb-[max(1.5rem,env(safe-area-inset-bottom))] space-y-4 shadow-2xl"
           >
-            Log {detailLabel}
-          </button>
+            <div className="w-10 h-1 rounded-full bg-slate-200 mx-auto md:hidden" />
+
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-center gap-3 min-w-0">
+                <FoodBadge
+                  art={selectedFood.art}
+                  name={selectedFood.name}
+                  sizeClass="w-14 h-14"
+                  iconSize="text-3xl"
+                />
+                <div className="min-w-0">
+                  <div className="text-[11px] font-bold text-cobalt truncate">
+                    {selectedFood.brand === 'AI QUICK' ? 'Logged Meal' : selectedFood.brand}
+                  </div>
+                  <h3 className="text-[17px] font-extrabold text-obsidian leading-snug">
+                    {selectedFood.name}
+                  </h3>
+                </div>
+              </div>
+              <button
+                onClick={() => setSelectedFood(null)}
+                aria-label="Close food details"
+                className="w-8 h-8 rounded-full bg-frost text-slate-500 flex items-center justify-center shrink-0 active:scale-95 transition"
+              >
+                <span className="text-base leading-none font-bold">×</span>
+              </button>
+            </div>
+
+            <div className="grid grid-cols-2 gap-1 p-1 rounded-full bg-frost text-xs">
+              <button
+                onClick={() => setDetailUnitMode('serving')}
+                className={`py-2 rounded-full font-bold transition ${
+                  detailUnitMode === 'serving'
+                    ? 'bg-white text-obsidian shadow-xs'
+                    : 'text-slate-500'
+                }`}
+              >
+                Serving ({selectedFood.serving})
+              </button>
+              <button
+                onClick={() => setDetailUnitMode('100g')}
+                className={`py-2 rounded-full font-bold transition ${
+                  detailUnitMode === '100g'
+                    ? 'bg-white text-obsidian shadow-xs'
+                    : 'text-slate-500'
+                }`}
+              >
+                Per 100g
+              </button>
+            </div>
+
+            <div className="grid grid-cols-4 gap-2 text-center tabular-nums">
+              <div className="p-2.5 rounded-2xl bg-orange-50">
+                <div className="text-[10px] font-semibold text-orange-600">kcal</div>
+                <div className="font-extrabold text-[15px] text-orange-700 mt-0.5">
+                  {Math.round(selectedFood.kcal * detailRatio)}
+                </div>
+              </div>
+              <div className="p-2.5 rounded-2xl bg-emerald-50">
+                <div className="text-[10px] font-semibold text-emerald-600">Protein</div>
+                <div className="font-extrabold text-[15px] text-emerald-700 mt-0.5">
+                  {(selectedFood.p * detailRatio).toFixed(1)}g
+                </div>
+              </div>
+              <div className="p-2.5 rounded-2xl bg-yellow-50">
+                <div className="text-[10px] font-semibold text-yellow-600">Carbs</div>
+                <div className="font-extrabold text-[15px] text-yellow-700 mt-0.5">
+                  {(selectedFood.c * detailRatio).toFixed(1)}g
+                </div>
+              </div>
+              <div className="p-2.5 rounded-2xl bg-orange-50">
+                <div className="text-[10px] font-semibold text-orange-600">Fat</div>
+                <div className="font-extrabold text-[15px] text-orange-700 mt-0.5">
+                  {(selectedFood.f * detailRatio).toFixed(1)}g
+                </div>
+              </div>
+            </div>
+
+            <button
+              onClick={() => {
+                onLogFood(selectedFood, detailRatio);
+                setSelectedFood(null);
+              }}
+              className="w-full py-3.5 rounded-full bg-cobalt text-white text-sm font-bold active:scale-[0.98] transition shadow-md"
+            >
+              Log {detailLabel}
+            </button>
+          </div>
         </div>
       )}
     </div>

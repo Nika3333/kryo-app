@@ -162,7 +162,6 @@ export function StatisticsScreen({
 
   // Weight delta vs goal
   const currentKg = analytics?.scaleWeightKg ?? profile.weightKg;
-  const trendKg = analytics?.trendWeightKg ?? profile.weightKg;
   const diffKg = Math.round((currentKg - profile.targetWeightKg) * 10) / 10;
   const diffDisplay = isImperial
     ? `${(Math.abs(diffKg) * 2.20462).toFixed(1)} lb`
@@ -523,37 +522,40 @@ export function StatisticsScreen({
         )}
       </div>
 
-      {/* Clean Weight Card */}
-      <div className="ios-fade-up segment-card p-4 space-y-3">
+      {/* Clean MacroFactor / Calorio-Inspired Weight Card (no Trend clutter) */}
+      <div className="ios-fade-up segment-card p-4 space-y-3.5">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-xl bg-cobalt-soft text-cobalt flex items-center justify-center shrink-0">
-              <i className="ph-duotone ph-scales text-lg" />
+            <div className="w-9 h-9 rounded-xl bg-cobalt-soft text-cobalt flex items-center justify-center shrink-0">
+              <i className="ph-duotone ph-scales text-xl" />
             </div>
-            <span className="text-sm font-extrabold text-obsidian">Weight</span>
+            <div>
+              <div className="text-[14px] font-extrabold text-obsidian leading-tight">Weight</div>
+              <div className="text-[10.5px] font-medium text-slate-400">
+                {diffKg === 0
+                  ? 'Goal reached!'
+                  : `${diffDisplay} ${diffKg > 0 ? 'to lose' : 'to gain'}`}
+              </div>
+            </div>
           </div>
-          <span className="text-xs font-extrabold text-cobalt tabular-nums">
+          <span className="px-2.5 py-1 rounded-full bg-cobalt-soft text-cobalt text-[11px] font-extrabold tabular-nums">
             {fmtWeight(currentKg)} {weightUnit}
           </span>
         </div>
 
-        <div className="grid grid-cols-3 gap-1.5 text-center tabular-nums">
-          <div className="py-2 px-1 rounded-xl bg-frost">
-            <div className="text-[9.5px] font-semibold text-slate-400">Current</div>
-            <div className="text-xs font-extrabold text-obsidian mt-0.5">
-              {fmtWeight(currentKg)} {weightUnit}
+        <div className="grid grid-cols-2 gap-2 tabular-nums">
+          <div className="p-3 rounded-2xl bg-frost">
+            <div className="text-[10px] font-semibold text-slate-400">Current</div>
+            <div className="text-[18px] font-extrabold text-obsidian leading-tight mt-0.5">
+              {fmtWeight(currentKg)}{' '}
+              <span className="text-[11px] font-semibold text-slate-400">{weightUnit}</span>
             </div>
           </div>
-          <div className="py-2 px-1 rounded-xl bg-frost">
-            <div className="text-[9.5px] font-semibold text-slate-400">Trend</div>
-            <div className="text-xs font-extrabold text-obsidian mt-0.5">
-              {fmtWeight(trendKg)} {weightUnit}
-            </div>
-          </div>
-          <div className="py-2 px-1 rounded-xl bg-cobalt-soft/75">
-            <div className="text-[9.5px] font-semibold text-cobalt/80">Goal</div>
-            <div className="text-xs font-extrabold text-cobalt mt-0.5">
-              {fmtWeight(profile.targetWeightKg)} {weightUnit}
+          <div className="p-3 rounded-2xl bg-cobalt-soft/80">
+            <div className="text-[10px] font-semibold text-cobalt/80">Goal</div>
+            <div className="text-[18px] font-extrabold text-cobalt leading-tight mt-0.5">
+              {fmtWeight(profile.targetWeightKg)}{' '}
+              <span className="text-[11px] font-semibold text-cobalt/70">{weightUnit}</span>
             </div>
           </div>
         </div>
@@ -570,13 +572,13 @@ export function StatisticsScreen({
             inputMode="decimal"
             value={weighInInput}
             onChange={e => setWeighInInput(e.target.value)}
-            placeholder={`Enter weight (${weightUnit})`}
-            className="flex-1 px-3.5 py-2.5 rounded-full bg-frost text-xs font-semibold text-obsidian tabular-nums focus:outline-none focus:ring-2 focus:ring-cobalt/25"
+            placeholder={`Log weight (${weightUnit})`}
+            className="flex-1 px-4 py-2.5 rounded-full bg-frost text-xs font-semibold text-obsidian tabular-nums focus:outline-none focus:ring-2 focus:ring-cobalt/25"
           />
           <button
             type="submit"
             disabled={loggingWeight || !weighInInput.trim()}
-            className="liquid-glass-btn px-4 py-2.5 rounded-full text-xs font-bold active:scale-95 transition disabled:opacity-45 shrink-0"
+            className="px-5 py-2.5 rounded-full bg-cobalt text-white text-xs font-bold shadow-sm active:scale-95 transition disabled:opacity-45 shrink-0"
           >
             {loggingWeight ? '...' : 'Log'}
           </button>

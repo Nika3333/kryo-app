@@ -1,9 +1,24 @@
 import { Pencil, Plus, Sparkles, Trash2, X } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { kryoApi } from '../api/client';
 import type { DailyLogsResponse, FoodItem, MealLog, ScreenId, WeeklyDaySummary } from '../types';
 import { APP_VERSION } from '../version';
 import { FoodBadge } from './FoodBadge';
+
+interface RealRecipe {
+  id: string;
+  name: string;
+  category: string;
+  area: string;
+  imageUrl: string;
+  ingredients: string[];
+  instructions: string;
+  kcal: number;
+  p: number;
+  c: number;
+  f: number;
+  servingGrams: number;
+}
 
 interface HomeScreenProps {
   daily: DailyLogsResponse;
@@ -48,6 +63,16 @@ export function HomeScreen({
     f: ''
   });
   const [savingEdit, setSavingEdit] = useState(false);
+  const [recipes, setRecipes] = useState<RealRecipe[]>([]);
+  const [activeRecipe, setActiveRecipe] = useState<RealRecipe | null>(null);
+  const [activeFood, setActiveFood] = useState<FoodItem | null>(null);
+
+  useEffect(() => {
+    kryoApi
+      .getRecommendedRecipes()
+      .then(res => setRecipes(res.items || []))
+      .catch(() => {});
+  }, []);
 
   const todayStr = new Date().toISOString().slice(0, 10);
   const isToday = date === todayStr;
@@ -413,10 +438,41 @@ export function HomeScreen({
         </div>
       </div>
 
-      {/* Compact Recommended Meals */}
+      {/* Recommended Meals with Real Food Photos & Tappable Recipe Details */}
       <div className="space-y-2 pt-0.5">
         <h3 className="text-sm font-extrabold text-obsidian px-1">Recommended</h3>
-        {recommended.length === 0 ? (
+        {recipes.length > 0 ? (
+          <div className="flex gap-2.5 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+            {recipes.map(recipe => (
+              <button
+                key={recipe.id}
+                onClick={() => setActiveRecipe(recipe)}
+                className="segment-card w-[168px] shrink-0 overflow-hidden text-left active:scale-[0.98] transition-transform"
+              >
+                <div className="relative h-24 w-full bg-slate-100 overflow-hidden">
+                  <img
+                    src={recipe.imageUrl}
+                    alt={recipe.name}
+                    loading="lazy"
+                    className="w-full h-full object-cover"
+                  />
+                  <span className="absolute top-1.5 right-1.5 px-2 py-0.5 rounded-full bg-black/55 backdrop-blur-sm text-white text-[9.5px] font-bold tabular-nums">
+                    {recipe.kcal} kcal
+                  </span>
+                </div>
+                <div className="p-2.5 space-y-1">
+                  <div className="text-[12.5px] font-bold text-obsidian truncate leading-tight">
+                    {recipe.name}
+                  </div>
+                  <div className="flex items-center justify-between text-[10px] text-slate-400 font-semibold tabular-nums">
+                    <span>{recipe.area}</span>
+                    <span className="text-emerald-600">{recipe.p}g P</span>
+                  </div>
+                </div>
+              </button>
+            ))}
+          </div>
+        ) : recommended.length === 0 ? (
           <div className="segment-card p-4 text-center text-xs text-slate-400">
             You’ve logged today’s recommended meals.
           </div>
@@ -427,21 +483,26 @@ export function HomeScreen({
                 key={food.id}
                 className="segment-card px-3 py-3 min-w-[228px] shrink-0 flex items-center gap-3 active:scale-[0.98] transition-transform"
               >
-                <FoodBadge art={food.art} name={food.name} sizeClass="w-10 h-10" iconSize="text-xl" />
-                <div className="min-w-0 flex-1 space-y-1">
-                  <div className="text-[13px] font-bold text-obsidian truncate leading-tight">
-                    {food.name.split(',')[0]}
+                <button
+                  onClick={() => setActiveFood(food)}
+                  className="flex items-center gap-3 min-w-0 flex-1 text-left"
+                >
+                  <FoodBadge art={food.art} name={food.name} sizeClass="w-10 h-10" iconSize="text-xl" />
+                  <div className="min-w-0 flex-1 space-y-1">
+                    <div className="text-[13px] font-bold text-obsidian truncate leading-tight">
+                      {food.name.split(',')[0]}
+                    </div>
+                    <div className="flex items-center gap-1.5 text-[11px] tabular-nums">
+                      <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md bg-gradient-to-r from-orange-50 to-rose-50 text-orange-600 font-bold text-[10px] leading-none">
+                        <i className="ph-duotone ph-fire text-[11px] text-rose-500" />
+                        {food.kcal} kcal
+                      </span>
+                      <span className="px-1.5 py-0.5 rounded-md bg-emerald-50 text-emerald-600 font-semibold text-[10px] leading-none">
+                        {food.p}g P
+                      </span>
+                    </div>
                   </div>
-                  <div className="flex items-center gap-1.5 text-[11px] tabular-nums">
-                    <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md bg-gradient-to-r from-orange-50 to-rose-50 text-orange-600 font-bold text-[10px] leading-none">
-                      <i className="ph-duotone ph-fire text-[11px] text-rose-500" />
-                      {food.kcal} kcal
-                    </span>
-                    <span className="px-1.5 py-0.5 rounded-md bg-emerald-50 text-emerald-600 font-semibold text-[10px] leading-none">
-                      {food.p}g protein
-                    </span>
-                  </div>
-                </div>
+                </button>
                 <button
                   onClick={() => onQuickLogFood(food)}
                   aria-label={`Log ${food.name}`}
@@ -454,6 +515,185 @@ export function HomeScreen({
           </div>
         )}
       </div>
+
+      {/* Real Recipe Details Modal */}
+      {activeRecipe && (
+        <div
+          className="fixed inset-0 z-[60] flex items-end md:items-center justify-center bg-obsidian/45 backdrop-blur-sm"
+          onClick={() => setActiveRecipe(null)}
+        >
+          <div
+            onClick={e => e.stopPropagation()}
+            className="sheet-slide-up w-full max-w-[412px] max-h-[86dvh] bg-white rounded-t-[30px] md:rounded-[30px] overflow-hidden flex flex-col shadow-2xl"
+          >
+            <div className="relative h-48 w-full bg-slate-100 shrink-0">
+              <img
+                src={activeRecipe.imageUrl}
+                alt={activeRecipe.name}
+                className="w-full h-full object-cover"
+              />
+              <button
+                onClick={() => setActiveRecipe(null)}
+                aria-label="Close recipe"
+                className="absolute top-3 right-3 w-9 h-9 rounded-full bg-black/50 backdrop-blur-md text-white flex items-center justify-center active:scale-95 transition"
+              >
+                <X className="w-4 h-4" />
+              </button>
+              <span className="absolute bottom-3 left-3 px-2.5 py-1 rounded-full bg-black/55 backdrop-blur-sm text-white text-[10.5px] font-bold">
+                {activeRecipe.area} · {activeRecipe.category}
+              </span>
+            </div>
+
+            <div className="flex-1 overflow-y-auto phone-scroll p-4 space-y-3.5">
+              <div>
+                <h3 className="text-[19px] font-extrabold text-obsidian leading-tight">
+                  {activeRecipe.name}
+                </h3>
+                <p className="text-[11px] text-slate-400 mt-0.5">
+                  Estimated nutrition per {activeRecipe.servingGrams}g serving
+                </p>
+              </div>
+
+              <div className="grid grid-cols-4 gap-2 text-center tabular-nums">
+                <div className="p-2 rounded-2xl bg-orange-50">
+                  <div className="text-[10px] font-semibold text-orange-600">kcal</div>
+                  <div className="text-sm font-extrabold text-orange-700">{activeRecipe.kcal}</div>
+                </div>
+                <div className="p-2 rounded-2xl bg-emerald-50">
+                  <div className="text-[10px] font-semibold text-emerald-600">Protein</div>
+                  <div className="text-sm font-extrabold text-emerald-700">{activeRecipe.p}g</div>
+                </div>
+                <div className="p-2 rounded-2xl bg-yellow-50">
+                  <div className="text-[10px] font-semibold text-yellow-600">Carbs</div>
+                  <div className="text-sm font-extrabold text-yellow-700">{activeRecipe.c}g</div>
+                </div>
+                <div className="p-2 rounded-2xl bg-orange-50">
+                  <div className="text-[10px] font-semibold text-orange-600">Fat</div>
+                  <div className="text-sm font-extrabold text-orange-700">{activeRecipe.f}g</div>
+                </div>
+              </div>
+
+              {activeRecipe.ingredients.length > 0 && (
+                <div className="space-y-1.5">
+                  <h4 className="text-xs font-extrabold text-obsidian">Ingredients</h4>
+                  <ul className="space-y-1 text-xs text-slate-600">
+                    {activeRecipe.ingredients.map((ing, i) => (
+                      <li key={i} className="px-3 py-1.5 rounded-xl bg-frost">
+                        {ing}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+
+              {activeRecipe.instructions && (
+                <div className="space-y-1.5">
+                  <h4 className="text-xs font-extrabold text-obsidian">Instructions</h4>
+                  <p className="text-xs text-slate-600 leading-relaxed whitespace-pre-line">
+                    {activeRecipe.instructions}
+                  </p>
+                </div>
+              )}
+            </div>
+
+            <div className="p-4 pt-2 border-t border-slate-100 shrink-0 pb-[max(1rem,env(safe-area-inset-bottom))]">
+              <button
+                onClick={() => {
+                  onQuickLogFood({
+                    id: activeRecipe.id,
+                    name: activeRecipe.name,
+                    art: 'ph-bowl-food',
+                    brand: 'Chef Recipe',
+                    category: activeRecipe.category,
+                    serving: `${activeRecipe.servingGrams}g`,
+                    servingGrams: activeRecipe.servingGrams,
+                    kcal: activeRecipe.kcal,
+                    p: activeRecipe.p,
+                    c: activeRecipe.c,
+                    f: activeRecipe.f,
+                    fiber: 3,
+                    potassium: 0,
+                    iron: 0,
+                    verified: true,
+                    upc: null,
+                    nutriGrade: 'A',
+                    sugar: 0,
+                    sodium: 0
+                  });
+                  setActiveRecipe(null);
+                }}
+                className="w-full py-3.5 rounded-full bg-cobalt text-white text-sm font-bold shadow-md active:scale-95 transition"
+              >
+                Log Recipe ({activeRecipe.kcal} kcal)
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Recommended Food Quick Details Modal */}
+      {activeFood && (
+        <div
+          className="fixed inset-0 z-[60] flex items-end md:items-center justify-center bg-obsidian/45 backdrop-blur-sm"
+          onClick={() => setActiveFood(null)}
+        >
+          <div
+            onClick={e => e.stopPropagation()}
+            className="sheet-slide-up w-full max-w-[412px] bg-white rounded-t-[30px] md:rounded-[30px] p-5 pb-[max(1.5rem,env(safe-area-inset-bottom))] space-y-4 shadow-2xl"
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-center gap-3 min-w-0">
+                <FoodBadge
+                  art={activeFood.art}
+                  name={activeFood.name}
+                  sizeClass="w-12 h-12"
+                  iconSize="text-2xl"
+                />
+                <div className="min-w-0">
+                  <div className="text-[11px] font-bold text-cobalt">{activeFood.brand}</div>
+                  <h3 className="text-base font-extrabold text-obsidian leading-tight">
+                    {activeFood.name}
+                  </h3>
+                  <div className="text-[11px] text-slate-400">{activeFood.serving}</div>
+                </div>
+              </div>
+              <button
+                onClick={() => setActiveFood(null)}
+                className="w-8 h-8 rounded-full bg-frost text-slate-500 flex items-center justify-center"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="grid grid-cols-4 gap-2 text-center tabular-nums">
+              <div className="p-2 rounded-2xl bg-orange-50">
+                <div className="text-[10px] font-semibold text-orange-600">kcal</div>
+                <div className="text-sm font-extrabold text-orange-700">{activeFood.kcal}</div>
+              </div>
+              <div className="p-2 rounded-2xl bg-emerald-50">
+                <div className="text-[10px] font-semibold text-emerald-600">Protein</div>
+                <div className="text-sm font-extrabold text-emerald-700">{activeFood.p}g</div>
+              </div>
+              <div className="p-2 rounded-2xl bg-yellow-50">
+                <div className="text-[10px] font-semibold text-yellow-600">Carbs</div>
+                <div className="text-sm font-extrabold text-yellow-700">{activeFood.c}g</div>
+              </div>
+              <div className="p-2 rounded-2xl bg-orange-50">
+                <div className="text-[10px] font-semibold text-orange-600">Fat</div>
+                <div className="text-sm font-extrabold text-orange-700">{activeFood.f}g</div>
+              </div>
+            </div>
+            <button
+              onClick={() => {
+                onQuickLogFood(activeFood);
+                setActiveFood(null);
+              }}
+              className="w-full py-3 rounded-full bg-cobalt text-white text-sm font-bold shadow-md active:scale-95 transition"
+            >
+              Log {activeFood.serving}
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Selected Day Nutrition & Meals Bubble Modal (does NOT change Home date) */}
       {bubbleDay && (() => {

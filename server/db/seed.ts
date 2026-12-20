@@ -364,6 +364,48 @@ export async function seedDatabase(db: DbAdapter): Promise<void> {
   await db.execute("UPDATE foods SET art = 'ph-fork-knife' WHERE art = 'ph-drumstick'");
   await db.execute("UPDATE meal_logs SET art = 'ph-fork-knife' WHERE art = 'ph-drumstick'");
 
+  // Ensure bilingual Georgian & everyday international staples exist (idempotent)
+  const regionalFoods = [
+    { id: 'ge_tonis_puri', name: 'თონის პური (Tonis Puri Bread)', art: 'ph-bread', brand: 'Georgian Bakery', serving: '100g', serving_grams: 100, kcal: 265, protein: 8.8, carbs: 53.0, fat: 1.3, fiber: 2.8, sugar: 1.5, sodium: 420 },
+    { id: 'ge_shotis_puri', name: 'შოთის პური (Shotis Puri Bread)', art: 'ph-bread', brand: 'Georgian Bakery', serving: '100g', serving_grams: 100, kcal: 260, protein: 8.5, carbs: 52.0, fat: 1.2, fiber: 2.6, sugar: 1.4, sodium: 410 },
+    { id: 'ge_khachapuri_im', name: 'იმერული ხაჭაპური (Imeruli Khachapuri)', art: 'ph-pizza', brand: 'Georgian Kitchen', serving: '150g slice', serving_grams: 150, kcal: 420, protein: 16.5, carbs: 39.0, fat: 22.0, fiber: 1.8, sugar: 2.2, sodium: 690 },
+    { id: 'ge_khachapuri_ad', name: 'აჭარული ხაჭაპური (Adjarian Khachapuri)', art: 'ph-pizza', brand: 'Georgian Kitchen', serving: '250g', serving_grams: 250, kcal: 735, protein: 28.0, carbs: 64.0, fat: 40.5, fiber: 2.4, sugar: 3.1, sodium: 1050 },
+    { id: 'ge_khinkali', name: 'ხინკალი (Khinkali Dumplings)', art: 'ph-bowl-food', brand: 'Georgian Kitchen', serving: '3 pcs (270g)', serving_grams: 270, kcal: 495, protein: 23.0, carbs: 52.0, fat: 21.0, fiber: 2.0, sugar: 1.2, sodium: 780 },
+    { id: 'ge_lobiani', name: 'ლობიანი (Lobiani Bean Bread)', art: 'ph-bread', brand: 'Georgian Bakery', serving: '150g slice', serving_grams: 150, kcal: 365, protein: 12.0, carbs: 52.5, fat: 11.5, fiber: 6.2, sugar: 2.0, sodium: 540 },
+    { id: 'ge_mtsvadi', name: 'მწვადი (Mtsvadi Grilled Skewers)', art: 'ph-fork-knife', brand: 'Georgian Grill', serving: '180g', serving_grams: 180, kcal: 430, protein: 36.0, carbs: 1.5, fat: 31.0, fiber: 0.2, sugar: 0.5, sodium: 420 },
+    { id: 'ge_matsoni', name: 'მაწონი (Matsoni Yogurt)', art: 'ph-ice-cream', brand: 'Georgian Dairy', serving: '200g', serving_grams: 200, kcal: 126, protein: 7.4, carbs: 9.0, fat: 6.6, fiber: 0, sugar: 8.5, sodium: 90 },
+    { id: 'ge_sulguni', name: 'სულგუნი (Sulguni Cheese)', art: 'ph-package', brand: 'Georgian Dairy', serving: '50g', serving_grams: 50, kcal: 145, protein: 10.2, carbs: 0.5, fat: 11.4, fiber: 0, sugar: 0.4, sodium: 410 },
+    { id: 'ge_mchadi', name: 'ჭადი (Mchadi Cornbread)', art: 'ph-bread', brand: 'Georgian Kitchen', serving: '100g', serving_grams: 100, kcal: 235, protein: 4.5, carbs: 42.0, fat: 5.5, fiber: 3.1, sugar: 0.8, sodium: 210 },
+    { id: 'ge_lobio', name: 'ლობიო (Lobio Bean Stew)', art: 'ph-bowl-food', brand: 'Georgian Kitchen', serving: '250g', serving_grams: 250, kcal: 280, protein: 15.5, carbs: 42.0, fat: 5.8, fiber: 11.5, sugar: 3.0, sodium: 520 },
+    { id: 'ge_pkhali', name: 'ფხალი (Pkhali Spinach & Walnut)', art: 'ph-carrot', brand: 'Georgian Kitchen', serving: '100g', serving_grams: 100, kcal: 175, protein: 5.2, carbs: 8.4, fat: 14.0, fiber: 3.8, sugar: 1.8, sodium: 290 },
+    { id: 'ge_satsivi', name: 'საცივი (Satsivi Chicken in Walnut Sauce)', art: 'ph-fork-knife', brand: 'Georgian Kitchen', serving: '200g', serving_grams: 200, kcal: 410, protein: 24.0, carbs: 6.5, fat: 32.0, fiber: 2.2, sugar: 1.5, sodium: 480 },
+    { id: 'ge_chakapuli', name: 'ჩაქაფული (Chakapuli Herb Stew)', art: 'ph-bowl-food', brand: 'Georgian Kitchen', serving: '250g', serving_grams: 250, kcal: 340, protein: 28.0, carbs: 9.0, fat: 21.0, fiber: 2.5, sugar: 2.2, sodium: 510 },
+    { id: 'ge_churchkhela', name: 'ჩურჩხელა (Churchkhela)', art: 'ph-grains', brand: 'Georgian Sweets', serving: '100g', serving_grams: 100, kcal: 410, protein: 8.5, carbs: 49.0, fat: 21.5, fiber: 3.6, sugar: 38.0, sodium: 15 },
+    { id: 'ge_beef_steak', name: 'საქონლის სტეიკი (Grilled Beef Steak)', art: 'ph-fork-knife', brand: 'USDA Verified', serving: '200g', serving_grams: 200, kcal: 410, protein: 54.0, carbs: 0, fat: 20.0, fiber: 0, sugar: 0, sodium: 110 },
+    { id: 'ge_chicken_fillet', name: 'ქათმის ფილე (Grilled Chicken Fillet)', art: 'ph-fork-knife', brand: 'USDA Verified', serving: '180g', serving_grams: 180, kcal: 297, protein: 55.8, carbs: 0, fat: 6.5, fiber: 0, sugar: 0, sodium: 130 },
+    { id: 'ge_caesar_salad', name: 'ცეზარის სალათი (Chicken Caesar Salad)', art: 'ph-carrot', brand: 'Verified DB', serving: '260g', serving_grams: 260, kcal: 340, protein: 27.0, carbs: 14.0, fat: 19.0, fiber: 3.5, sugar: 2.5, sodium: 580 },
+    { id: 'ge_ice_cream', name: 'ნაყინი ვანილის (Vanilla Ice Cream)', art: 'ph-ice-cream', brand: 'Dessert DB', serving: '100g', serving_grams: 100, kcal: 207, protein: 3.5, carbs: 24.0, fat: 11.0, fiber: 0.7, sugar: 21.0, sodium: 80 },
+    { id: 'ge_cheesecake', name: 'ჩიზქეიქი (Classic Cheesecake)', art: 'ph-ice-cream', brand: 'Dessert DB', serving: '120g slice', serving_grams: 120, kcal: 385, protein: 6.6, carbs: 30.5, fat: 27.0, fiber: 0.6, sugar: 22.0, sodium: 320 }
+  ];
+
+  for (const rf of regionalFoods) {
+    const exists = await db.queryOne<{ id: string }>('SELECT id FROM foods WHERE id = $1', [rf.id]);
+    if (!exists) {
+      await db.execute(
+        `INSERT INTO foods (
+          id, name, art, brand, category, serving, serving_grams,
+          kcal, protein, carbs, fat, fiber, potassium, iron, verified,
+          upc, nutri_grade, sugar, sodium, created_at
+        ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20)`,
+        [
+          rf.id, rf.name, rf.art, rf.brand, 'Verified DB', rf.serving, rf.serving_grams,
+          rf.kcal, rf.protein, rf.carbs, rf.fat, rf.fiber, 0, 0, 1,
+          null, 'B', rf.sugar, rf.sodium, now
+        ]
+      );
+    }
+  }
+
   // 3. Seed today's initial meal logs (matching spec totals: 1015 kcal eaten, 1035 left)
   const mealCountRow = await db.queryOne<{ cnt: number | string }>(
     'SELECT COUNT(*) AS cnt FROM meal_logs WHERE user_id = $1',
