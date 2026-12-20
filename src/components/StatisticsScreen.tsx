@@ -211,28 +211,23 @@ export function StatisticsScreen({
       }));
     }
     if (graphRange === 'month') {
-      const last30 = monthLogs.slice(-30);
-      const chunks: Array<{ date: string; label: string; kcal: number; pct: number; mealCount: number }> = [];
-      for (let i = 0; i < last30.length; i += 5) {
-        const slice = last30.slice(i, i + 5);
-        const avgKcal = Math.round(
-          slice.reduce((s, d) => s + (d.kcal || 0), 0) / Math.max(1, slice.length)
-        );
-        const lbl = slice[0]
-          ? new Date(`${slice[0].date}T12:00:00`).toLocaleDateString('en-US', {
-              month: 'short',
-              day: 'numeric'
-            })
-          : `P${chunks.length + 1}`;
-        chunks.push({
-          date: slice[0]?.date || `m_${i}`,
-          label: lbl.replace(/\s+/, ' '),
+      const last28 = monthLogs.slice(-28);
+      const weeks: Array<{ date: string; label: string; kcal: number; pct: number; mealCount: number }> = [];
+      for (let i = 0; i < 4; i++) {
+        const slice = last28.slice(i * 7, (i + 1) * 7);
+        const loggedDays = slice.filter(d => (d.kcal || 0) > 0);
+        const avgKcal = loggedDays.length
+          ? Math.round(loggedDays.reduce((s, d) => s + (d.kcal || 0), 0) / loggedDays.length)
+          : 0;
+        weeks.push({
+          date: slice[0]?.date || `wk_${i + 1}`,
+          label: `Week ${i + 1}`,
           kcal: avgKcal,
           pct: 0,
-          mealCount: avgKcal > 0 ? 1 : 0
+          mealCount: loggedDays.length
         });
       }
-      return chunks;
+      return weeks;
     }
     return weekDays.slice(-7).map(d => ({
       ...d,
@@ -450,12 +445,19 @@ export function StatisticsScreen({
                 <div>
                   <div className="text-[11px] font-semibold text-slate-400">Calories Consumed</div>
                   <div className="text-[22px] font-extrabold text-obsidian tabular-nums">
-                    {compactKcal(sevenSeries.reduce((s, d) => s + d.kcal, 0))}{' '}
+                    {compactKcal(
+                      graphRange === 'month'
+                        ? Math.round(
+                            sevenSeries.reduce((s, d) => s + d.kcal, 0) /
+                              Math.max(1, sevenSeries.filter(d => d.kcal > 0).length)
+                          )
+                        : sevenSeries.reduce((s, d) => s + d.kcal, 0)
+                    )}{' '}
                     <span className="text-xs font-semibold text-slate-400">
                       {graphRange === 'day'
                         ? 'kcal today'
                         : graphRange === 'month'
-                          ? 'avg kcal (30d)'
+                          ? 'avg kcal / day'
                           : 'kcal (7d)'}
                     </span>
                   </div>
@@ -543,7 +545,11 @@ export function StatisticsScreen({
                   <Flame className="w-5 h-5 text-white" />
                   <div>
                     <div className="text-[15px] font-extrabold text-white leading-tight">
-                      7-Day Intake
+                      {graphRange === 'day'
+                        ? "Today's Intake"
+                        : graphRange === 'month'
+                          ? 'Monthly Intake'
+                          : '7-Day Intake'}
                     </div>
                     <div className="text-[11px] text-white/75 font-medium tabular-nums">
                       Goal: {lineTarget.toLocaleString()} kcal/day
