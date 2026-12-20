@@ -977,11 +977,12 @@ export function createV1Router(db: DbAdapter): Router {
   // -------------------------------------------------------------------------
   router.post('/vision/analyze-meal', async (req, res, next) => {
     try {
-      const { imageBase64, filename, preset } = req.body ?? {};
+      const { imageBase64, filename, preset, hint } = req.body ?? {};
       const analysis = await analyzeMealVision({
         imageBase64: typeof imageBase64 === 'string' ? imageBase64 : undefined,
         filename: sanitizeText(filename, 120),
-        preset: sanitizeText(preset, 40)
+        preset: sanitizeText(preset, 40),
+        hint: sanitizeText(hint, 240)
       });
       res.json(analysis);
     } catch (err) {
@@ -1670,11 +1671,22 @@ export function createV1Router(db: DbAdapter): Router {
       const summary = await buildDailySummary(db, userId, date);
 
       const prefs = await db.queryOne<{
+        name: string | null;
+        age: number | null;
+        height_cm: number | null;
+        weight_kg: number | null;
+        target_weight_kg: number | null;
+        activity_level: string | null;
+        goal_strategy: string | null;
+        target_kcal: number | null;
         ai_name: string | null;
         ai_style: string | null;
         ai_memory: string | null;
         ai_learn_from_chats: number | null;
-      }>('SELECT ai_name, ai_style, ai_memory, ai_learn_from_chats FROM users WHERE id = $1', [userId]);
+      }>(
+        'SELECT name, age, height_cm, weight_kg, target_weight_kg, activity_level, goal_strategy, target_kcal, ai_name, ai_style, ai_memory, ai_learn_from_chats FROM users WHERE id = $1',
+        [userId]
+      );
 
       const learnEnabled =
         prefs?.ai_learn_from_chats === undefined || prefs?.ai_learn_from_chats === null
@@ -1716,6 +1728,18 @@ export function createV1Router(db: DbAdapter): Router {
         aiName: prefs?.ai_name || 'Nutricio AI',
         style,
         memory,
+        userProfile: prefs
+          ? {
+              name: prefs.name || undefined,
+              age: Number(prefs.age) || undefined,
+              heightCm: Number(prefs.height_cm) || undefined,
+              weightKg: Number(prefs.weight_kg) || undefined,
+              targetWeightKg: Number(prefs.target_weight_kg) || undefined,
+              activityLevel: prefs.activity_level || undefined,
+              goalStrategy: prefs.goal_strategy || undefined,
+              targetKcal: Number(prefs.target_kcal) || undefined
+            }
+          : undefined,
         history: recentHistory
       });
       if (style === 'Goggins' && !process.env.GEMINI_API_KEY?.trim()) {

@@ -147,7 +147,7 @@ export const kryoApi = {
     });
   },
 
-  analyzeMealVision(payload: { imageBase64?: string; filename?: string; preset?: string }) {
+  analyzeMealVision(payload: { imageBase64?: string; filename?: string; preset?: string; hint?: string }) {
     return request<{ model: string; items: VisionDetectedItem[] }>('/v1/vision/analyze-meal', {
       method: 'POST',
       body: JSON.stringify(payload)

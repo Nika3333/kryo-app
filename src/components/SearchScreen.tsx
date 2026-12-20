@@ -36,7 +36,7 @@ interface SearchScreenProps {
 const TABS = [
   { id: 'Recent', label: 'Recent', apiTab: 'Recent' },
   { id: 'Foods', label: 'Foods', apiTab: 'Verified DB' },
-  { id: 'Custom', label: 'Custom', apiTab: 'Custom' }
+  { id: 'Custom', label: 'Saved', apiTab: 'Custom' }
 ] as const;
 
 export function SearchScreen({

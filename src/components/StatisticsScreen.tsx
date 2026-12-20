@@ -282,10 +282,12 @@ export function StatisticsScreen({
             if (!cell) return <div key={`empty-${idx}`} />;
             const log = dayMap.get(cell.date);
             const hasData = Boolean(log && log.kcal > 0);
+            const isOver = Boolean(log && log.kcal > (profile.targetKcal || 2000));
             const isToday = cell.date === todayStr;
             const pct = hasData ? Math.min(100, Math.max(8, log!.pct)) : 0;
+            const ringColor = isOver ? '#E11D48' : '#2563EB';
             const ringBg = hasData
-              ? `conic-gradient(#2563EB ${pct}%, #E5E7EB ${pct}% 100%)`
+              ? `conic-gradient(${ringColor} ${pct}%, #E5E7EB ${pct}% 100%)`
               : 'transparent';
 
             return (
@@ -300,11 +302,15 @@ export function StatisticsScreen({
                   style={{ background: ringBg }}
                 >
                   <div
-                    className={`w-[26px] h-[26px] rounded-full flex items-center justify-center text-[11px] font-bold tabular-nums ${
+                    className={`w-[26px] h-[26px] rounded-full flex items-center justify-center text-[11px] font-bold tabular-nums leading-none ${
                       isToday
-                        ? 'bg-cobalt text-white font-extrabold'
+                        ? isOver
+                          ? 'bg-rose-600 text-white font-extrabold'
+                          : 'bg-cobalt text-white font-extrabold'
                         : hasData
-                          ? 'bg-white text-obsidian'
+                          ? isOver
+                            ? 'bg-white text-rose-600'
+                            : 'bg-white text-obsidian'
                           : 'text-slate-400 hover:bg-frost'
                     }`}
                   >
@@ -590,7 +596,7 @@ export function StatisticsScreen({
             currentKg
           ];
           const gw = 260;
-          const gh = 68;
+          const gh = 112;
           const pts = rawVals.map((val, i) => {
             const x = 10 + (i / (rawVals.length - 1)) * (gw - 20);
             const norm = (val - wMin) / Math.max(0.1, wMax - wMin);
@@ -608,7 +614,7 @@ export function StatisticsScreen({
                 ))}
               </div>
               <div className="flex-1">
-                <svg viewBox={`0 0 ${gw} ${gh}`} className="w-full h-[70px] overflow-visible">
+                <svg viewBox={`0 0 ${gw} ${gh}`} className="w-full h-[116px] overflow-visible">
                   {[10, gh / 2, gh - 10].map((y, i) => (
                     <line
                       key={i}

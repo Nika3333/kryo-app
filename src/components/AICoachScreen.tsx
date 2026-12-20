@@ -66,6 +66,7 @@ export function AICoachScreen({ date, onNavigate }: AICoachScreenProps) {
   const [gogginsTheme, setGogginsTheme] = useState(cached?.gogginsTheme ?? true);
   const [savingSettings, setSavingSettings] = useState(false);
   const [settingsSaved, setSettingsSaved] = useState(false);
+  const [newChipText, setNewChipText] = useState('');
 
   const scrollRef = useRef<HTMLDivElement>(null);
 
@@ -390,7 +391,7 @@ export function AICoachScreen({ date, onNavigate }: AICoachScreenProps) {
               </button>
             </div>
 
-            <label className="block space-y-1.5">
+            <div className="space-y-2">
               <div className="flex items-center justify-between px-1">
                 <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
                   Saved Memory
@@ -401,23 +402,82 @@ export function AICoachScreen({ date, onNavigate }: AICoachScreenProps) {
                     onClick={() => setAiMemory('')}
                     className="text-[11px] font-bold text-rose-500"
                   >
-                    Clear
+                    Clear all
                   </button>
                 )}
               </div>
-              <textarea
-                rows={3}
-                maxLength={600}
-                value={aiMemory}
-                onChange={e => setAiMemory(e.target.value)}
-                placeholder="Preferences learned from your chats appear here..."
-                className={`w-full px-4 py-2.5 rounded-2xl text-xs font-medium focus:outline-none focus:ring-2 resize-none ${
-                  isAggressive
-                    ? 'bg-white/10 text-white placeholder-white/35 focus:ring-rose-500/40'
-                    : 'bg-white/90 text-obsidian placeholder-slate-400 focus:ring-cobalt/30'
-                }`}
-              />
-            </label>
+
+              {/* Removable preference chips */}
+              {aiMemory.trim() && (
+                <div className="flex flex-wrap gap-1.5">
+                  {aiMemory
+                    .split('·')
+                    .map(s => s.trim())
+                    .filter(Boolean)
+                    .map((chip, idx, arr) => (
+                      <span
+                        key={`${chip}-${idx}`}
+                        className={`inline-flex items-center gap-1.5 pl-3 pr-2 py-1 rounded-full text-[11.5px] font-semibold ${
+                          isAggressive
+                            ? 'bg-white/15 text-white'
+                            : 'bg-cobalt-soft text-cobalt'
+                        }`}
+                      >
+                        <span>{chip}</span>
+                        <button
+                          type="button"
+                          aria-label={`Remove ${chip}`}
+                          onClick={() => {
+                            const next = arr.filter((_, i) => i !== idx).join(' · ');
+                            setAiMemory(next);
+                          }}
+                          className="w-4 h-4 rounded-full bg-black/10 hover:bg-black/20 flex items-center justify-center text-[10px] leading-none"
+                        >
+                          ×
+                        </button>
+                      </span>
+                    ))}
+                </div>
+              )}
+
+              {/* Add new preference chip */}
+              <div className="flex gap-1.5">
+                <input
+                  type="text"
+                  value={newChipText}
+                  onChange={e => setNewChipText(e.target.value)}
+                  onKeyDown={e => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      const t = newChipText.trim();
+                      if (!t) return;
+                      setAiMemory(prev => (prev.trim() ? `${prev.trim()} · ${t}` : t).slice(-600));
+                      setNewChipText('');
+                    }
+                  }}
+                  placeholder="Add rule (e.g. be more friendly, no nuts)..."
+                  className={`flex-1 px-3.5 py-2 rounded-full text-xs font-medium focus:outline-none focus:ring-2 ${
+                    isAggressive
+                      ? 'bg-white/10 text-white placeholder-white/35 focus:ring-rose-500/40'
+                      : 'bg-white/90 text-obsidian placeholder-slate-400 focus:ring-cobalt/30'
+                  }`}
+                />
+                <button
+                  type="button"
+                  onClick={() => {
+                    const t = newChipText.trim();
+                    if (!t) return;
+                    setAiMemory(prev => (prev.trim() ? `${prev.trim()} · ${t}` : t).slice(-600));
+                    setNewChipText('');
+                  }}
+                  className={`px-3.5 py-2 rounded-full text-xs font-bold shrink-0 active:scale-95 transition ${
+                    isAggressive ? 'bg-rose-600 text-white' : 'bg-cobalt text-white'
+                  }`}
+                >
+                  Add
+                </button>
+              </div>
+            </div>
 
             <button
               type="button"

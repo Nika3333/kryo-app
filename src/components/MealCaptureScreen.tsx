@@ -83,6 +83,7 @@ export function MealCaptureScreen({
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [analyzingPhoto, setAnalyzingPhoto] = useState(false);
   const [photoError, setPhotoError] = useState<string | null>(null);
+  const [photoHint, setPhotoHint] = useState('');
   const [loggingPhoto, setLoggingPhoto] = useState(false);
 
   // ===== Barcode State =====
@@ -296,7 +297,7 @@ export function MealCaptureScreen({
   }
 
   // ===== Photo Handlers =====
-  async function runVisionAnalysis(opts: { filename?: string; imageBase64?: string }) {
+  async function runVisionAnalysis(opts: { filename?: string; imageBase64?: string; hint?: string }) {
     setAnalyzingPhoto(true);
     setPhotoError(null);
     try {
@@ -751,21 +752,61 @@ export function MealCaptureScreen({
                         })}
                       </div>
 
-                      <button
-                        disabled={selectedVision.length === 0 || loggingPhoto}
-                        onClick={async () => {
-                          setLoggingPhoto(true);
-                          try {
-                            await onLogVisionMeal(selectedVision);
-                          } finally {
-                            setLoggingPhoto(false);
-                          }
-                        }}
-                        className="w-full py-3 rounded-full bg-cobalt disabled:opacity-50 text-white text-sm font-bold flex items-center justify-center gap-1.5 shadow-md active:scale-95 transition"
-                      >
-                        <Check className="w-4 h-4 stroke-[2.6]" />
-                        <span>{loggingPhoto ? 'Logging...' : `Log Meal (${visionTotalKcal} kcal)`}</span>
-                      </button>
+                      {/* Optional correction / portion hint to help Gemini */}
+                      <div className="flex gap-1.5">
+                        <input
+                          type="text"
+                          value={photoHint}
+                          onChange={e => setPhotoHint(e.target.value)}
+                          placeholder="Add detail or correction (e.g. 200g chicken)"
+                          className="flex-1 px-3 py-2 rounded-full bg-frost text-[11.5px] font-medium text-obsidian placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-cobalt/25"
+                        />
+                        <button
+                          type="button"
+                          disabled={!photoHint.trim() || analyzingPhoto}
+                          onClick={() => {
+                            if (previewUrl) {
+                              runVisionAnalysis({
+                                imageBase64: previewUrl,
+                                hint: photoHint.trim()
+                              });
+                            }
+                          }}
+                          className="px-3 py-2 rounded-full bg-cobalt-soft text-cobalt text-[11px] font-bold disabled:opacity-45 shrink-0"
+                        >
+                          Update
+                        </button>
+                      </div>
+
+                      <div className="flex gap-2">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setPreviewUrl(null);
+                            setVisionItems([]);
+                            setPhotoError(null);
+                            setPhotoHint('');
+                          }}
+                          className="px-4 py-3 rounded-full bg-frost text-slate-600 text-xs font-bold active:scale-95 transition shrink-0"
+                        >
+                          Discard
+                        </button>
+                        <button
+                          disabled={selectedVision.length === 0 || loggingPhoto}
+                          onClick={async () => {
+                            setLoggingPhoto(true);
+                            try {
+                              await onLogVisionMeal(selectedVision);
+                            } finally {
+                              setLoggingPhoto(false);
+                            }
+                          }}
+                          className="flex-1 py-3 rounded-full bg-cobalt disabled:opacity-50 text-white text-sm font-bold flex items-center justify-center gap-1.5 shadow-md active:scale-95 transition"
+                        >
+                          <Check className="w-4 h-4 stroke-[2.6]" />
+                          <span>{loggingPhoto ? 'Logging...' : `Log Meal (${visionTotalKcal} kcal)`}</span>
+                        </button>
+                      </div>
                     </>
                   )}
                 </div>

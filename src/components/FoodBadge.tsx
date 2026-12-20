@@ -13,9 +13,12 @@ interface VectorMatch {
   alt: string;
 }
 
-// Unified static Google Noto Color illustrations (consistent art style, no repeating animations)
-// Supports English + Georgian food names
+// Unified Google Noto Color illustrations (drinks checked before grain modifiers like "oat milk")
 const NAME_MATCHERS: Array<[RegExp, string, string, string]> = [
+  [/(coffee|espresso|latte|cappuccino|americano|cold\s*brew|mocha|ყავა)/i, '2615', 'bg-stone-100', 'Coffee'],
+  [/(matcha|tea|chai|ჩაი)/i, '1f375', 'bg-emerald-50', 'Tea'],
+  [/(shake|smoothie|whey|protein\s*shake|juice|შეიკი|პროტეინი|წვენი)/i, '1f964', 'bg-blue-50', 'Shake'],
+  [/(water|წყალი)/i, '1f4a7', 'bg-sky-50', 'Water'],
   [/(beef|steak|sirloin|ribeye|brisket|roast|veal|lamb|pork|bacon|meat|საქონლის|სტეიკი|მწვადი|ხორცი)/i, '1f969', 'bg-rose-50', 'Meat'],
   [/(burger|hamburger|cheeseburger|ბურგერი)/i, '1f354', 'bg-amber-50', 'Burger'],
   [/(hot\s*dog|sausage|სოსისი|ძეხვი)/i, '1f32d', 'bg-orange-50', 'Sausage'],
@@ -52,16 +55,12 @@ const NAME_MATCHERS: Array<[RegExp, string, string, string]> = [
   [/(apple|ვაშლი)/i, '1f34e', 'bg-rose-50', 'Apple'],
   [/(berry|berries|strawberry|blueberry|raspberry|blackberry|კენკრა|მარწყვი)/i, '1f353', 'bg-rose-50', 'Berries'],
   [/(orange|mandarin|clementine|citrus|mango|ფორთოხალი)/i, '1f34a', 'bg-orange-50', 'Citrus'],
-  [/(potato|fries|sweet\s*potato|კარტოფილი)/i, '1f954', 'bg-amber-50', 'Potato'],
-  [/(coffee|espresso|latte|cappuccino|americano|cold\s*brew|mocha|ყავა)/i, '2615', 'bg-stone-100', 'Coffee'],
-  [/(matcha|tea|chai|ჩაი)/i, '1f375', 'bg-emerald-50', 'Tea'],
-  [/(shake|smoothie|whey|protein|juice|შეიკი|პროტეინი|წვენი)/i, '1f964', 'bg-blue-50', 'Shake'],
-  [/(water|წყალი)/i, '1f4a7', 'bg-sky-50', 'Water']
+  [/(potato|fries|sweet\s*potato|კარტოფილი)/i, '1f954', 'bg-amber-50', 'Potato']
 ];
 
-// Never fall back to a shipping box — default to a clean universal plate illustration
+// Universal food symbol (🍴)
 const UNIVERSAL_PLATE: VectorMatch = {
-  code: '1f37d',
+  code: '1f374',
   bg: 'bg-slate-100',
   alt: 'Food'
 };

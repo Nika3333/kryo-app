@@ -472,6 +472,7 @@ export async function analyzeMealVision(input: {
   imageBase64?: string;
   filename?: string;
   preset?: string;
+  hint?: string;
 }): Promise<{ model: string; items: VisionDetectedItem[] }> {
   // 1. Try Gemini Vision when a real image data URL + GEMINI_API_KEY are available
   if (input.imageBase64 && input.imageBase64.startsWith('data:image/')) {
@@ -479,11 +480,14 @@ export async function analyzeMealVision(input: {
     if (match) {
       const mimeType = match[1];
       const base64Data = match[2];
-      const modelName = (process.env.GEMINI_MODEL || 'gemini-2.5-flash').trim();
+      const modelName = (process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite').trim();
+      const userHintLine = input.hint?.trim()
+        ? `\nUser note / correction (prioritize this!): "${input.hint.trim()}"`
+        : '';
       const geminiResult = await callGeminiJson(
         [
           {
-            text: `Identify the visible food items in this meal photo and estimate realistic portion weights and nutrition per 100g.
+            text: `Identify the visible food items in this meal photo and estimate realistic portion weights and nutrition per 100g.${userHintLine}
 Return ONLY a JSON array of objects with these exact keys:
 - name (string, clear food item name)
 - confidence (integer 50-99)
@@ -575,6 +579,16 @@ export async function generateCoachReply(
     aiName?: string;
     style?: string;
     memory?: string;
+    userProfile?: {
+      name?: string;
+      age?: number;
+      heightCm?: number;
+      weightKg?: number;
+      targetWeightKg?: number;
+      activityLevel?: string;
+      goalStrategy?: string;
+      targetKcal?: number;
+    };
     history?: Array<{ role: string; text: string }>;
   }
 ): Promise<string> {
@@ -586,11 +600,16 @@ export async function generateCoachReply(
       : '';
 
     const activeModel = (process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite').trim();
+    const p = options?.userProfile;
+    const profileLine = p
+      ? `User profile: ${p.name || 'User'}, age ${p.age ?? 'N/A'}, height ${p.heightCm ?? 'N/A'}cm, current weight ${p.weightKg ?? 'N/A'}kg, goal weight ${p.targetWeightKg ?? 'N/A'}kg, activity "${p.activityLevel || 'N/A'}", goal "${p.goalStrategy || 'N/A'}", daily calorie target ${p.targetKcal ?? 'N/A'} kcal.`
+      : '';
     const systemPrompt = [
       `You are ${aiName}, a smart, natural, genuinely helpful assistant and nutrition coach inside the Nutricio app (powered by Google Gemini, model ${activeModel}).`,
       isGoggins
         ? 'Tone: Intense, no-excuses, tough-love David Goggins coaching style — sharp and motivating, while still directly answering what the user actually asked. Keep it safe and respectful.'
         : 'Tone: Natural, warm, direct, and conversational like a real smart assistant — not robotic, not scripted, and never salesy.',
+      profileLine,
       `Context (only mention if relevant to the user's question): Today the user has ${remaining.kcal} kcal, ${remaining.protein}g protein, ${remaining.carbs}g carbs, and ${remaining.fat}g fat remaining.`,
       memoryLine,
       'IMPORTANT: Answer what the user actually asked directly. If they just say "hello" or "test", respond briefly and naturally without listing their macros or pushing a meal unless they ask. If they ask what model you are, answer honestly. If they ask about food, workouts, or meals, use their remaining macros to give tailored, practical advice. Keep replies concise (1-4 short sentences unless they ask for detail). Avoid markdown headers.'

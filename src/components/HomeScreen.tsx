@@ -289,36 +289,53 @@ export function HomeScreen({
         </div>
       )}
 
-      {/* Vibrant Blue Hero Calorie Card */}
-      <div key={`hero-${date}`} className="ios-fade-up hero-obsidian-card p-5">
-        <div className="flex items-center justify-between gap-4">
-          <div>
-            <span className="text-xs font-semibold text-white/80">Daily Calories</span>
-            <div className="flex items-baseline gap-2 mt-1">
-              <span className="text-[42px] font-extrabold tracking-tight text-white tabular-nums leading-none">
-                {remaining.kcal}
-              </span>
-              <span className="text-sm font-semibold text-white/75">left</span>
-            </div>
-            <div className="text-xs font-medium text-white/75 mt-2 tabular-nums">
-              {totals.kcal} / {targets.kcal} kcal
-            </div>
-          </div>
-
+      {/* Vibrant Blue Hero Calorie Card (turns crimson if over daily limit) */}
+      {(() => {
+        const isOver = totals.kcal > targets.kcal;
+        const overBy = Math.round(totals.kcal - targets.kcal);
+        return (
           <div
-            className="relative w-20 h-20 rounded-full flex items-center justify-center shrink-0 transition-all duration-500"
-            style={{
-              background: `conic-gradient(#FFFFFF ${pctKcal}%, rgba(255,255,255,0.24) ${pctKcal}% 100%)`
-            }}
+            key={`hero-${date}`}
+            className={`ios-fade-up p-5 ${isOver ? 'hero-over-card' : 'hero-obsidian-card'}`}
           >
-            <div className="w-[66px] h-[66px] rounded-full bg-cobalt flex flex-col items-center justify-center">
-              <span className="text-base font-extrabold text-white tabular-nums leading-none">
-                {pctKcal}%
-              </span>
+            <div className="flex items-center justify-between gap-4">
+              <div>
+                <span className="text-xs font-semibold text-white/80">
+                  {isOver ? 'Over Calorie Limit' : 'Daily Calories'}
+                </span>
+                <div className="flex items-baseline gap-2 mt-1">
+                  <span className="text-[42px] font-extrabold tracking-tight text-white tabular-nums leading-none">
+                    {isOver ? overBy : remaining.kcal}
+                  </span>
+                  <span className="text-sm font-semibold text-white/80">
+                    {isOver ? 'over' : 'left'}
+                  </span>
+                </div>
+                <div className="text-xs font-medium text-white/80 mt-2 tabular-nums">
+                  {totals.kcal} / {targets.kcal} kcal
+                </div>
+              </div>
+
+              <div
+                className="relative w-20 h-20 rounded-full flex items-center justify-center shrink-0 transition-all duration-500"
+                style={{
+                  background: `conic-gradient(#FFFFFF ${pctKcal}%, rgba(255,255,255,0.24) ${pctKcal}% 100%)`
+                }}
+              >
+                <div
+                  className={`w-[66px] h-[66px] rounded-full flex flex-col items-center justify-center ${
+                    isOver ? 'bg-rose-600' : 'bg-cobalt'
+                  }`}
+                >
+                  <span className="text-base font-extrabold text-white tabular-nums leading-none">
+                    {Math.round((totals.kcal / Math.max(1, targets.kcal)) * 100)}%
+                  </span>
+                </div>
+              </div>
             </div>
           </div>
-        </div>
-      </div>
+        );
+      })()}
 
       {/* Compact Macros Today Card */}
       <div className="ios-fade-up segment-card px-3.5 py-3 space-y-2">

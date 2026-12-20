@@ -104,6 +104,14 @@ body,
   box-shadow: 0 18px 34px -18px rgba(249, 115, 22, 0.58);
 }
 
+/* Over-calorie alert hero card */
+.hero-over-card {
+  background: linear-gradient(145deg, #9F1239 0%, #E11D48 56%, #F43F5E 100%);
+  color: #FFFFFF;
+  border-radius: 28px;
+  box-shadow: 0 18px 34px -18px rgba(225, 29, 72, 0.55);
+}
+
 @keyframes pageTransition {
   0% {
     opacity: 0;
