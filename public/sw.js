@@ -1,4 +1,4 @@
-const CACHE_NAME = 'kryo-shell-v60';
+const CACHE_NAME = 'kryo-shell-v61';
 const APP_SHELL = [
   '/',
   '/manifest.webmanifest',

@@ -91,6 +91,61 @@ export function HomeScreen({
   const isMealSaved = (mealName: string) =>
     savedFoods.some(f => f.name.trim().toLowerCase() === mealName.trim().toLowerCase());
 
+  const toggleSaveRecipe = (recipe: RealRecipe) => {
+    setSavedFoods(prev => {
+      const key = recipe.name.trim().toLowerCase();
+      const exists = prev.some(f => f.name.trim().toLowerCase() === key);
+      const next = exists
+        ? prev.filter(f => f.name.trim().toLowerCase() !== key)
+        : [
+            {
+              id: `saved_${recipe.id}`,
+              name: recipe.name,
+              art: 'ph-bowl-food',
+              brand: 'Chef Recipe',
+              category: 'Custom',
+              serving: `${recipe.servingGrams}g`,
+              servingGrams: recipe.servingGrams,
+              kcal: recipe.kcal,
+              p: recipe.p,
+              c: recipe.c,
+              f: recipe.f,
+              fiber: 3,
+              potassium: 0,
+              iron: 0,
+              verified: false,
+              upc: null,
+              nutriGrade: 'A',
+              sugar: 0,
+              sodium: 0
+            },
+            ...prev
+          ].slice(0, 60);
+      writeSavedFoods(next);
+      return next;
+    });
+  };
+
+  const getAiPrepNote = (food: FoodItem): string => {
+    const n = food.name.toLowerCase();
+    if (/chicken|turkey|beef|steak|mtsvadi/.test(n)) {
+      return 'Season lightly with salt, pepper & garlic. Sear or grill 5–7 min per side until cooked through and pair with greens or rice.';
+    }
+    if (/salmon|tuna|fish/.test(n)) {
+      return 'Brush with olive oil and lemon, then bake at 200°C for 12–14 min until flaky. Serve with steamed broccoli or rice.';
+    }
+    if (/yogurt|skyr|matsoni|oat/.test(n)) {
+      return 'Spoon into a bowl, top with fresh berries or a drizzle of honey, and serve chilled for a quick high-protein meal.';
+    }
+    if (/egg|omelet/.test(n)) {
+      return 'Cook in a lightly oiled non-stick pan for 3–4 min. Serve over toasted bread or alongside avocado slices.';
+    }
+    if (/salad|pkhali|broccoli/.test(n)) {
+      return 'Toss crisp veggies with olive oil, lemon juice, and a pinch of salt right before serving.';
+    }
+    return `Measure ${food.serving} for ${food.kcal} kcal (${food.p}g protein). Combine with a lean protein or fresh veggies to hit your daily targets.`;
+  };
+
   const toggleSaveMeal = (meal: MealLog) => {
     setSavedFoods(prev => {
       const key = meal.name.trim().toLowerCase();
@@ -804,6 +859,17 @@ export function HomeScreen({
                 className="w-full h-full object-cover"
               />
               <button
+                onClick={() => toggleSaveRecipe(activeRecipe)}
+                aria-label={isMealSaved(activeRecipe.name) ? 'Remove from saved' : 'Save recipe'}
+                className={`absolute top-3 left-3 w-9 h-9 rounded-full backdrop-blur-md flex items-center justify-center active:scale-95 transition ${
+                  isMealSaved(activeRecipe.name)
+                    ? 'bg-rose-500 text-white'
+                    : 'bg-black/50 text-white'
+                }`}
+              >
+                <Heart className={`w-4 h-4 ${isMealSaved(activeRecipe.name) ? 'fill-current' : ''}`} />
+              </button>
+              <button
                 onClick={() => setActiveRecipe(null)}
                 aria-label="Close recipe"
                 className="absolute top-3 right-3 w-9 h-9 rounded-full bg-black/50 backdrop-blur-md text-white flex items-center justify-center active:scale-95 transition"
@@ -954,6 +1020,13 @@ export function HomeScreen({
                 <div className="text-[10px] font-semibold text-orange-600">Fat</div>
                 <div className="text-sm font-extrabold text-orange-700">{activeFood.f}g</div>
               </div>
+            </div>
+            <div className="p-3 rounded-2xl bg-violet-50/70 border border-violet-200/60 space-y-1">
+              <div className="flex items-center gap-1.5 text-[10.5px] font-bold text-violet-600">
+                <Sparkles className="w-3 h-3" />
+                <span>Quick Prep</span>
+              </div>
+              <p className="text-xs text-slate-600 leading-relaxed">{getAiPrepNote(activeFood)}</p>
             </div>
             <button
               onClick={() => {

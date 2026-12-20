@@ -47,6 +47,34 @@ export function StatisticsScreen({
   const [loggingWeight, setLoggingWeight] = useState(false);
   const [selectedDay, setSelectedDay] = useState<DailyLogsResponse | null>(null);
   const [loadingDay, setLoadingDay] = useState(false);
+  const [graphRange, setGraphRange] = useState<'day' | 'week' | 'month'>('week');
+  const [todayHourly, setTodayHourly] = useState<Array<{ label: string; kcal: number }>>([]);
+
+  useEffect(() => {
+    if (graphRange !== 'day') return;
+    const todayIso = new Date().toISOString().slice(0, 10);
+    kryoApi
+      .getDailyLogs(todayIso)
+      .then(res => {
+        const buckets = [
+          { label: '08h', hours: [6, 7, 8, 9] },
+          { label: '11h', hours: [10, 11, 12] },
+          { label: '14h', hours: [13, 14, 15] },
+          { label: '17h', hours: [16, 17, 18] },
+          { label: '20h', hours: [19, 20, 21] },
+          { label: '22h', hours: [22, 23, 0, 1, 2, 3, 4, 5] }
+        ];
+        const sums = buckets.map(b => {
+          const kcal = res.meals.reduce((acc, m) => {
+            const hh = Number(String(m.time || '12:00').split(':')[0]);
+            return b.hours.includes(hh) ? acc + Number(m.kcal || 0) : acc;
+          }, 0);
+          return { label: b.label, kcal: Math.round(kcal) };
+        });
+        setTodayHourly(sums);
+      })
+      .catch(() => setTodayHourly([]));
+  }, [graphRange]);
 
   const openCalendarDay = async (dateStr: string) => {
     if (loadingDay) return;
@@ -169,12 +197,52 @@ export function StatisticsScreen({
     { day: 'W4', date: '', val: 2540, pct: 95 }
   ];
 
-  // Build 7-day chart series from weekDays (real data, fallback 0)
-  const sevenSeries = weekDays.slice(-7);
+  // Build chart series according to selected range (Day by hours / Week 7d / Month 30d)
+  const sevenSeries = useMemo(() => {
+    if (graphRange === 'day') {
+      return todayHourly.map((b, i) => ({
+        date: `h_${i}`,
+        label: b.label,
+        kcal: b.kcal,
+        pct: 0,
+        mealCount: b.kcal > 0 ? 1 : 0
+      }));
+    }
+    if (graphRange === 'month') {
+      const last30 = monthLogs.slice(-30);
+      const chunks: Array<{ date: string; label: string; kcal: number; pct: number; mealCount: number }> = [];
+      for (let i = 0; i < last30.length; i += 5) {
+        const slice = last30.slice(i, i + 5);
+        const avgKcal = Math.round(
+          slice.reduce((s, d) => s + (d.kcal || 0), 0) / Math.max(1, slice.length)
+        );
+        const lbl = slice[0]
+          ? new Date(`${slice[0].date}T12:00:00`).toLocaleDateString('en-US', {
+              month: 'short',
+              day: 'numeric'
+            })
+          : `P${chunks.length + 1}`;
+        chunks.push({
+          date: slice[0]?.date || `m_${i}`,
+          label: lbl.replace(/\s+/, ' '),
+          kcal: avgKcal,
+          pct: 0,
+          mealCount: avgKcal > 0 ? 1 : 0
+        });
+      }
+      return chunks;
+    }
+    return weekDays.slice(-7).map(d => ({
+      ...d,
+      label: new Date(`${d.date}T12:00:00`)
+        .toLocaleDateString('en-US', { weekday: 'short' })
+        .slice(0, 2)
+    }));
+  }, [graphRange, todayHourly, monthLogs, weekDays]);
+
   const maxSeriesVal = Math.max(
-    profile.targetKcal || 2000,
-    ...sevenSeries.map(d => d.kcal || 0),
-    ...weeklyBars.map(b => b.val || 0)
+    graphRange === 'day' ? 500 : profile.targetKcal || 2000,
+    ...sevenSeries.map(d => d.kcal || 0)
   );
 
   // Weight delta vs goal
@@ -184,18 +252,17 @@ export function StatisticsScreen({
     ? `${(Math.abs(diffKg) * 2.20462).toFixed(1)} lb`
     : `${Math.abs(diffKg).toFixed(1)} kg`;
 
-  // SVG line chart points using real 7-day calorie intake (never flat dummy TDEE)
+  // SVG line chart points using active series (Day / Week / Month)
   const lineW = 300;
   const lineH = 104;
-  const lineSeries = sevenSeries.map(d => {
-    const label = new Date(`${d.date}T12:00:00`)
-      .toLocaleDateString('en-US', { weekday: 'short' })
-      .slice(0, 2);
-    return { val: Math.round(d.kcal || 0), label, date: d.date };
-  });
+  const lineSeries = sevenSeries.map(d => ({
+    val: Math.round(d.kcal || 0),
+    label: d.label,
+    date: d.date
+  }));
   const lineTotal7d = lineSeries.reduce((s, d) => s + d.val, 0);
   const lineAvg7d = lineSeries.length ? Math.round(lineTotal7d / lineSeries.length) : 0;
-  const lineTarget = profile.targetKcal || 2000;
+  const lineTarget = graphRange === 'day' ? 0 : profile.targetKcal || 2000;
   const lineMaxRaw = Math.max(lineTarget, ...lineSeries.map(b => b.val), 100);
   const lineMax = Math.ceil(lineMaxRaw * 1.15);
   const linePoints = lineSeries.map((b, i) => {
@@ -325,10 +392,28 @@ export function StatisticsScreen({
         </div>
       </div>
 
-      {/* Switchable Graph Card (Bars / Pills / Line) */}
+      {/* Switchable Graph Card (Bars / Line) + Range Filter (Day / Week / Month) */}
       <div className="space-y-2">
-        <div className="flex items-center justify-between px-1">
-          <span className="text-sm font-extrabold text-obsidian">Overview</span>
+        <div className="flex items-center justify-between px-1 gap-2">
+          <div className="inline-flex p-0.5 rounded-full bg-white shadow-xs">
+            {(
+              [
+                { id: 'day', label: 'Day' },
+                { id: 'week', label: 'Week' },
+                { id: 'month', label: 'Month' }
+              ] as const
+            ).map(r => (
+              <button
+                key={r.id}
+                onClick={() => setGraphRange(r.id)}
+                className={`px-2.5 py-1 rounded-full text-[11px] font-bold transition ${
+                  graphRange === r.id ? 'bg-cobalt-soft text-cobalt' : 'text-slate-400'
+                }`}
+              >
+                {r.label}
+              </button>
+            ))}
+          </div>
           <div className="inline-flex p-0.5 rounded-full bg-white shadow-xs">
             {(
               [
@@ -364,7 +449,13 @@ export function StatisticsScreen({
                   <div className="text-[11px] font-semibold text-slate-400">Calories Consumed</div>
                   <div className="text-[22px] font-extrabold text-obsidian tabular-nums">
                     {compactKcal(sevenSeries.reduce((s, d) => s + d.kcal, 0))}{' '}
-                    <span className="text-xs font-semibold text-slate-400">kcal (7d)</span>
+                    <span className="text-xs font-semibold text-slate-400">
+                      {graphRange === 'day'
+                        ? 'kcal today'
+                        : graphRange === 'month'
+                          ? 'avg kcal (30d)'
+                          : 'kcal (7d)'}
+                    </span>
                   </div>
                 </div>
                 <span className="text-[11px] font-bold text-slate-400 tabular-nums">
@@ -393,9 +484,7 @@ export function StatisticsScreen({
                     {sevenSeries.map(d => {
                       const totalPct =
                         d.kcal > 0 ? Math.min(100, Math.max(8, (d.kcal / maxSeriesVal) * 100)) : 0;
-                      const label = new Date(`${d.date}T12:00:00`)
-                        .toLocaleDateString('en-US', { weekday: 'short' })
-                        .slice(0, 2);
+                      const label = d.label;
                       return (
                         <div key={d.date} className="flex-1 flex flex-col items-center justify-end h-full">
                           <div className="flex-1 w-full flex flex-col items-center justify-end">
