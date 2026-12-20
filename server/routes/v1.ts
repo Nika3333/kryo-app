@@ -360,7 +360,14 @@ export function createV1Router(db: DbAdapter): Router {
 
   // Healthcheck (public)
   router.get('/health', async (_req, res) => {
-    res.json({ ok: true, service: 'kryo-api', dialect: db.dialect, timestamp: new Date().toISOString() });
+    res.json({
+      ok: true,
+      service: 'kryo-api',
+      dialect: db.dialect,
+      geminiConfigured: Boolean(process.env.GEMINI_API_KEY?.trim()),
+      geminiModel: (process.env.GEMINI_MODEL || 'gemini-2.5-flash').trim(),
+      timestamp: new Date().toISOString()
+    });
   });
 
   // -------------------------------------------------------------------------

@@ -228,35 +228,89 @@ function parseNum(v: unknown, fallback = 0): number {
   return Number.isFinite(n) && n >= 0 ? n : fallback;
 }
 
-async function callGeminiJson(parts: Array<Record<string, unknown>>): Promise<unknown | null> {
+async function callGeminiRequest(
+  payload: Record<string, unknown>,
+  label: string
+): Promise<{ text: string; model: string } | null> {
   const apiKey = process.env.GEMINI_API_KEY?.trim();
-  if (!apiKey) return null;
+  if (!apiKey) {
+    console.warn(`[Gemini:${label}] GEMINI_API_KEY is not set in environment`);
+    return null;
+  }
 
-  const model = (process.env.GEMINI_MODEL || 'gemini-2.5-flash').trim();
-  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+  const preferred = (process.env.GEMINI_MODEL || 'gemini-2.5-flash').trim();
+  const candidates = Array.from(new Set([preferred, 'gemini-2.0-flash', 'gemini-1.5-flash']));
 
+  for (const model of candidates) {
+    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
+    const bodyPayload: Record<string, unknown> = { ...payload };
+    // Disable thinking tokens on 2.5 models so output is fast and never truncated
+    if (model.startsWith('gemini-2.5')) {
+      const genCfg = ((bodyPayload.generationConfig as Record<string, unknown>) || {});
+      bodyPayload.generationConfig = {
+        ...genCfg,
+        thinkingConfig: { thinkingBudget: 0 }
+      };
+    }
+
+    try {
+      const res = await fetch(endpoint, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-goog-api-key': apiKey
+        },
+        signal: AbortSignal.timeout(15000),
+        body: JSON.stringify(bodyPayload)
+      });
+
+      if (!res.ok) {
+        const errText = (await res.text().catch(() => '')).slice(0, 260);
+        console.error(`[Gemini:${label}] model=${model} status=${res.status} body=${errText}`);
+        if (res.status === 404) continue;
+        return null;
+      }
+
+      const data = (await res.json()) as {
+        candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+      };
+      const text = data.candidates?.[0]?.content?.parts
+        ?.map(p => p.text || '')
+        .join('')
+        .trim();
+      if (text) {
+        return { text, model };
+      }
+      console.warn(`[Gemini:${label}] model=${model} returned empty text`);
+    } catch (err) {
+      console.error(`[Gemini:${label}] model=${model} error=${err instanceof Error ? err.message : String(err)}`);
+    }
+  }
+
+  return null;
+}
+
+async function callGeminiJson(
+  parts: Array<Record<string, unknown>>,
+  label = 'json'
+): Promise<unknown | null> {
+  const result = await callGeminiRequest(
+    {
+      contents: [{ parts }],
+      generationConfig: {
+        temperature: 0.2,
+        maxOutputTokens: 1024,
+        responseMimeType: 'application/json'
+      }
+    },
+    label
+  );
+  if (!result?.text) return null;
   try {
-    const res = await fetch(endpoint, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      signal: AbortSignal.timeout(15000),
-      body: JSON.stringify({
-        contents: [{ parts }],
-        generationConfig: {
-          temperature: 0.2,
-          responseMimeType: 'application/json'
-        }
-      })
-    });
-    if (!res.ok) return null;
-    const data = (await res.json()) as {
-      candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
-    };
-    const rawText = data.candidates?.[0]?.content?.parts?.[0]?.text;
-    if (!rawText) return null;
-    const cleaned = rawText.replace(/^```json\s*/i, '').replace(/\s*```$/i, '').trim();
+    const cleaned = result.text.replace(/^```json\s*/i, '').replace(/\s*```$/i, '').trim();
     return JSON.parse(cleaned);
-  } catch {
+  } catch (err) {
+    console.error(`[Gemini:${label}] JSON parse failed:`, err instanceof Error ? err.message : String(err));
     return null;
   }
 }
@@ -269,9 +323,10 @@ export async function parseNaturalMealDescription(
   if (!cleanPrompt) return [];
 
   // 1. Try Gemini Flash for accurate natural-language nutrition breakdown
-  const geminiResult = await callGeminiJson([
-    {
-      text: `Parse this meal or recipe description into individual food items with accurate nutrition estimates.
+  const geminiResult = await callGeminiJson(
+    [
+      {
+        text: `Parse this meal or recipe description into individual food items with accurate nutrition estimates.
 Return ONLY a JSON array of objects with these exact keys:
 - name (string, short clear food name)
 - grams (number, estimated weight in grams for the stated portion)
@@ -281,8 +336,10 @@ Return ONLY a JSON array of objects with these exact keys:
 - f (number, fat grams for that portion, 1 decimal)
 
 Meal description: "${cleanPrompt}"`
-    }
-  ]);
+      }
+    ],
+    'nlp'
+  );
 
   if (Array.isArray(geminiResult) && geminiResult.length > 0) {
     const normalized: ParsedMealItem[] = geminiResult
@@ -421,9 +478,10 @@ export async function analyzeMealVision(input: {
       const mimeType = match[1];
       const base64Data = match[2];
       const modelName = (process.env.GEMINI_MODEL || 'gemini-2.5-flash').trim();
-      const geminiResult = await callGeminiJson([
-        {
-          text: `Identify the visible food items in this meal photo and estimate realistic portion weights and nutrition per 100g.
+      const geminiResult = await callGeminiJson(
+        [
+          {
+            text: `Identify the visible food items in this meal photo and estimate realistic portion weights and nutrition per 100g.
 Return ONLY a JSON array of objects with these exact keys:
 - name (string, clear food item name)
 - confidence (integer 50-99)
@@ -432,14 +490,16 @@ Return ONLY a JSON array of objects with these exact keys:
 - pPer100 (number)
 - cPer100 (number)
 - fPer100 (number)`
-        },
-        {
-          inlineData: {
-            mimeType,
-            data: base64Data
+          },
+          {
+            inlineData: {
+              mimeType,
+              data: base64Data
+            }
           }
-        }
-      ]);
+        ],
+        'vision'
+      );
 
       if (Array.isArray(geminiResult) && geminiResult.length > 0) {
         const items: VisionDetectedItem[] = geminiResult
@@ -516,10 +576,7 @@ export async function generateCoachReply(
     history?: Array<{ role: string; text: string }>;
   }
 ): Promise<string> {
-  const apiKey = process.env.GEMINI_API_KEY?.trim();
-  if (apiKey) {
-    const model = (process.env.GEMINI_MODEL || 'gemini-2.5-flash').trim();
-    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+  if (process.env.GEMINI_API_KEY?.trim()) {
     const aiName = options?.aiName?.trim() || 'Nutricio AI';
     const isGoggins = options?.style === 'Goggins';
     const memoryLine = options?.memory?.trim()
@@ -548,30 +605,18 @@ export async function generateCoachReply(
     }
     contents.push({ role: 'user', parts: [{ text: userText.slice(0, 1000) }] });
 
-    try {
-      const res = await fetch(endpoint, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        signal: AbortSignal.timeout(15000),
-        body: JSON.stringify({
-          systemInstruction: { parts: [{ text: systemPrompt }] },
-          contents,
-          generationConfig: {
-            temperature: isGoggins ? 0.8 : 0.6,
-            maxOutputTokens: 320
-          }
-        })
-      });
-      if (res.ok) {
-        const data = (await res.json()) as {
-          candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
-        };
-        const text = data.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
-        if (text) return text;
-      }
-    } catch {
-      // Fall back to local rule-based reply below
-    }
+    const geminiResult = await callGeminiRequest(
+      {
+        systemInstruction: { parts: [{ text: systemPrompt }] },
+        contents,
+        generationConfig: {
+          temperature: isGoggins ? 0.8 : 0.6,
+          maxOutputTokens: 512
+        }
+      },
+      'coach'
+    );
+    if (geminiResult?.text) return geminiResult.text;
   }
 
   const lower = userText.toLowerCase();
