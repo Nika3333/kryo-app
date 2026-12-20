@@ -80,11 +80,16 @@ export function MealCaptureScreen({
 
   // ===== Photo State =====
   const [visionItems, setVisionItems] = useState<VisionDetectedItem[]>([]);
+  const [visionModel, setVisionModel] = useState<string>('');
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [analyzingPhoto, setAnalyzingPhoto] = useState(false);
   const [photoError, setPhotoError] = useState<string | null>(null);
   const [photoHint, setPhotoHint] = useState('');
   const [loggingPhoto, setLoggingPhoto] = useState(false);
+  const [editingVisionIdx, setEditingVisionIdx] = useState<number | null>(null);
+  const [visionEditName, setVisionEditName] = useState('');
+  const [visionEditGrams, setVisionEditGrams] = useState('');
+  const [recalcLoading, setRecalcLoading] = useState(false);
 
   // ===== Barcode State =====
   const [upcInput, setUpcInput] = useState('');
@@ -297,12 +302,37 @@ export function MealCaptureScreen({
   }
 
   // ===== Photo Handlers =====
+  async function compressImageDataUrl(dataUrl: string, maxSide = 1024, quality = 0.78): Promise<string> {
+    return new Promise(resolve => {
+      const img = new Image();
+      img.onload = () => {
+        const scale = Math.min(1, maxSide / Math.max(img.width || 1, img.height || 1));
+        const w = Math.max(1, Math.round((img.width || 1) * scale));
+        const h = Math.max(1, Math.round((img.height || 1) * scale));
+        const canvas = document.createElement('canvas');
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          resolve(dataUrl);
+          return;
+        }
+        ctx.drawImage(img, 0, 0, w, h);
+        resolve(canvas.toDataURL('image/jpeg', quality));
+      };
+      img.onerror = () => resolve(dataUrl);
+      img.src = dataUrl;
+    });
+  }
+
   async function runVisionAnalysis(opts: { filename?: string; imageBase64?: string; hint?: string }) {
     setAnalyzingPhoto(true);
     setPhotoError(null);
+    setEditingVisionIdx(null);
     try {
       const res = await kryoApi.analyzeMealVision(opts);
       setVisionItems(res.items || []);
+      setVisionModel(res.model || '');
       if (!res.items || res.items.length === 0) {
         setPhotoError('Could not detect any foods. Try a clearer photo.');
       }
@@ -319,15 +349,18 @@ export function MealCaptureScreen({
       return;
     }
     const video = videoRef.current;
-    const w = video.videoWidth || 720;
-    const h = video.videoHeight || 960;
+    const rawW = video.videoWidth || 720;
+    const rawH = video.videoHeight || 960;
+    const scale = Math.min(1, 1024 / Math.max(rawW, rawH));
+    const w = Math.max(1, Math.round(rawW * scale));
+    const h = Math.max(1, Math.round(rawH * scale));
     const canvas = canvasRef.current || document.createElement('canvas');
     canvas.width = w;
     canvas.height = h;
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
     ctx.drawImage(video, 0, 0, w, h);
-    const dataUrl = canvas.toDataURL('image/jpeg', 0.85);
+    const dataUrl = canvas.toDataURL('image/jpeg', 0.78);
     stopCamera();
     setPreviewUrl(dataUrl);
     runVisionAnalysis({ filename: `scan-${Date.now()}.jpg`, imageBase64: dataUrl });
@@ -342,19 +375,71 @@ export function MealCaptureScreen({
       setPhotoError('Please choose a valid image file.');
       return;
     }
-    if (file.size > 10 * 1024 * 1024) {
-      setPhotoError('Image must be smaller than 10 MB.');
+    if (file.size > 15 * 1024 * 1024) {
+      setPhotoError('Image must be smaller than 15 MB.');
       return;
     }
     const reader = new FileReader();
-    reader.onload = () => {
-      const dataUrl = typeof reader.result === 'string' ? reader.result : '';
-      if (!dataUrl) return;
+    reader.onload = async () => {
+      const rawUrl = typeof reader.result === 'string' ? reader.result : '';
+      if (!rawUrl) return;
       stopCamera();
-      setPreviewUrl(dataUrl);
-      runVisionAnalysis({ filename: file.name, imageBase64: dataUrl });
+      const compressed = await compressImageDataUrl(rawUrl, 1024, 0.78);
+      setPreviewUrl(compressed);
+      runVisionAnalysis({ filename: file.name, imageBase64: compressed });
     };
     reader.readAsDataURL(file);
+  };
+
+  const saveVisionItemEdit = async (idx: number, useAiRecalc: boolean) => {
+    const current = visionItems[idx];
+    if (!current) return;
+    const nextName = visionEditName.trim() || current.name;
+    const parsedG = Number(visionEditGrams.trim());
+    const nextGrams =
+      visionEditGrams.trim() !== '' && Number.isFinite(parsedG) && parsedG > 0
+        ? Math.round(parsedG)
+        : current.grams;
+
+    if (!useAiRecalc) {
+      setVisionItems(prev =>
+        prev.map((it, i) => (i === idx ? { ...it, name: nextName, grams: nextGrams } : it))
+      );
+      setEditingVisionIdx(null);
+      return;
+    }
+
+    setRecalcLoading(true);
+    try {
+      const res = await kryoApi.parseNaturalLog(`${nextGrams}g ${nextName}`);
+      const best = res.items?.[0];
+      if (best) {
+        const ratio = 100 / Math.max(1, best.grams);
+        setVisionItems(prev =>
+          prev.map((it, i) =>
+            i === idx
+              ? {
+                  ...it,
+                  name: best.name || nextName,
+                  art: best.art || it.art,
+                  grams: best.grams || nextGrams,
+                  kcalPer100: Math.round(best.kcal * ratio),
+                  pPer100: Math.round(best.p * ratio * 10) / 10,
+                  cPer100: Math.round(best.c * ratio * 10) / 10,
+                  fPer100: Math.round(best.f * ratio * 10) / 10
+                }
+              : it
+          )
+        );
+      } else {
+        setVisionItems(prev =>
+          prev.map((it, i) => (i === idx ? { ...it, name: nextName, grams: nextGrams } : it))
+        );
+      }
+      setEditingVisionIdx(null);
+    } finally {
+      setRecalcLoading(false);
+    }
   };
 
   // ===== AI Handlers =====
@@ -653,10 +738,23 @@ export function MealCaptureScreen({
                     <>
                       <div className="flex items-center justify-between">
                         <div>
-                          <h3 className="text-[16px] font-extrabold text-obsidian">
-                            {selectedVision.length} item{selectedVision.length === 1 ? '' : 's'} found
-                          </h3>
-                          <p className="text-[11px] text-slate-500">Tap to toggle or adjust grams</p>
+                          <div className="flex items-center gap-2">
+                            <h3 className="text-[16px] font-extrabold text-obsidian">
+                              {selectedVision.length} item{selectedVision.length === 1 ? '' : 's'} found
+                            </h3>
+                            {visionModel && (
+                              <span
+                                className={`px-2 py-0.5 rounded-full text-[9.5px] font-bold ${
+                                  visionModel.toLowerCase().includes('gemini')
+                                    ? 'bg-violet-50 text-violet-600'
+                                    : 'bg-slate-100 text-slate-500'
+                                }`}
+                              >
+                                {visionModel.toLowerCase().includes('gemini') ? 'Gemini AI' : 'Estimate'}
+                              </span>
+                            )}
+                          </div>
+                          <p className="text-[11px] text-slate-500">Tap pencil to fix any wrong food</p>
                         </div>
                         <div className="px-3 py-1.5 rounded-2xl bg-orange-50 text-orange-700 font-extrabold text-sm tabular-nums flex items-center gap-1">
                           <i className="ph-duotone ph-fire text-base text-orange-500" />
@@ -685,10 +783,11 @@ export function MealCaptureScreen({
                           return (
                             <div
                               key={item.id}
-                              className={`p-2.5 rounded-2xl bg-frost flex items-center justify-between gap-2 transition ${
+                              className={`p-2.5 rounded-2xl bg-frost transition ${
                                 item.selected ? 'opacity-100' : 'opacity-45'
                               }`}
                             >
+                              <div className="flex items-center justify-between gap-2">
                               <button
                                 onClick={() =>
                                   setVisionItems(prev =>
@@ -718,35 +817,105 @@ export function MealCaptureScreen({
                                   </div>
                                 </div>
                               </button>
-                              <div className="flex items-center gap-1 bg-white rounded-full p-0.5 shadow-xs shrink-0">
+                              <div className="flex items-center gap-1 shrink-0">
                                 <button
-                                  onClick={() =>
-                                    setVisionItems(prev =>
-                                      prev.map((it, i) =>
-                                        i === idx ? { ...it, grams: Math.max(10, it.grams - 10) } : it
-                                      )
-                                    )
-                                  }
-                                  className="w-6 h-6 rounded-full text-xs font-extrabold text-obsidian"
+                                  type="button"
+                                  aria-label="Edit item"
+                                  onClick={() => {
+                                    if (editingVisionIdx === idx) {
+                                      setEditingVisionIdx(null);
+                                    } else {
+                                      setEditingVisionIdx(idx);
+                                      setVisionEditName(item.name);
+                                      setVisionEditGrams(String(item.grams));
+                                    }
+                                  }}
+                                  className={`w-7 h-7 rounded-full flex items-center justify-center transition ${
+                                    editingVisionIdx === idx
+                                      ? 'bg-cobalt text-white'
+                                      : 'bg-white text-slate-500 shadow-xs'
+                                  }`}
                                 >
-                                  −
+                                  <Pencil className="w-3.5 h-3.5" />
                                 </button>
-                                <span className="text-[11px] font-bold w-9 text-center text-obsidian tabular-nums">
-                                  {item.grams}g
-                                </span>
-                                <button
-                                  onClick={() =>
-                                    setVisionItems(prev =>
-                                      prev.map((it, i) =>
-                                        i === idx ? { ...it, grams: it.grams + 10 } : it
+                                <div className="flex items-center gap-0.5 bg-white rounded-full p-0.5 shadow-xs">
+                                  <button
+                                    onClick={() =>
+                                      setVisionItems(prev =>
+                                        prev.map((it, i) =>
+                                          i === idx ? { ...it, grams: Math.max(10, it.grams - 10) } : it
+                                        )
                                       )
-                                    )
-                                  }
-                                  className="w-6 h-6 rounded-full text-xs font-extrabold text-obsidian"
-                                >
-                                  +
-                                </button>
+                                    }
+                                    className="w-6 h-6 rounded-full text-xs font-extrabold text-obsidian"
+                                  >
+                                    −
+                                  </button>
+                                  <span className="text-[10.5px] font-bold w-8 text-center text-obsidian tabular-nums">
+                                    {item.grams}g
+                                  </span>
+                                  <button
+                                    onClick={() =>
+                                      setVisionItems(prev =>
+                                        prev.map((it, i) =>
+                                          i === idx ? { ...it, grams: it.grams + 10 } : it
+                                        )
+                                      )
+                                    }
+                                    className="w-6 h-6 rounded-full text-xs font-extrabold text-obsidian"
+                                  >
+                                    +
+                                  </button>
+                                </div>
                               </div>
+                            </div>
+
+                            {editingVisionIdx === idx && (
+                              <div className="mt-2.5 pt-2.5 border-t border-slate-200/70 space-y-2 ios-fade-up">
+                                <div className="flex gap-1.5">
+                                  <input
+                                    type="text"
+                                    value={visionEditName}
+                                    onChange={e => setVisionEditName(e.target.value)}
+                                    placeholder="e.g. Tuna instead of salmon"
+                                    className="flex-1 px-3 py-1.5 rounded-xl bg-white text-xs font-bold text-obsidian focus:outline-none focus:ring-2 focus:ring-cobalt/30"
+                                  />
+                                  <input
+                                    type="text"
+                                    inputMode="decimal"
+                                    value={visionEditGrams}
+                                    onChange={e => setVisionEditGrams(e.target.value)}
+                                    placeholder="g"
+                                    className="w-16 px-2 py-1.5 rounded-xl bg-white text-xs font-bold text-obsidian text-center tabular-nums focus:outline-none focus:ring-2 focus:ring-cobalt/30"
+                                  />
+                                </div>
+                                <div className="grid grid-cols-3 gap-1.5">
+                                  <button
+                                    type="button"
+                                    onClick={() => setEditingVisionIdx(null)}
+                                    className="py-1.5 rounded-full bg-white text-slate-600 text-[11px] font-bold shadow-xs"
+                                  >
+                                    Discard
+                                  </button>
+                                  <button
+                                    type="button"
+                                    disabled={recalcLoading}
+                                    onClick={() => saveVisionItemEdit(idx, false)}
+                                    className="py-1.5 rounded-full bg-white text-cobalt text-[11px] font-bold shadow-xs"
+                                  >
+                                    Save
+                                  </button>
+                                  <button
+                                    type="button"
+                                    disabled={recalcLoading}
+                                    onClick={() => saveVisionItemEdit(idx, true)}
+                                    className="py-1.5 rounded-full bg-violet-600 text-white text-[11px] font-bold disabled:opacity-50"
+                                  >
+                                    {recalcLoading ? '...' : 'AI Recalc'}
+                                  </button>
+                                </div>
+                              </div>
+                            )}
                             </div>
                           );
                         })}
