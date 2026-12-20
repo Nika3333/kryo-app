@@ -25,11 +25,13 @@ export function SearchScreen({
 }: SearchScreenProps) {
   const searchInputRef = useRef<HTMLInputElement | null>(null);
   const [query, setQuery] = useState('');
-  const [tab, setTab] = useState<(typeof TABS)[number]['id']>('Recent');
+  const [tab, setTab] = useState<(typeof TABS)[number]['id']>('Foods');
   const [foods, setFoods] = useState<FoodItem[]>([]);
   const [loading, setLoading] = useState(false);
   const [selectedFood, setSelectedFood] = useState<FoodItem | null>(null);
   const [detailUnitMode, setDetailUnitMode] = useState<'serving' | '100g'>('serving');
+  const [servingMult, setServingMult] = useState<number>(1);
+  const [customGrams, setCustomGrams] = useState<string>('');
   const [showNewPage, setShowNewPage] = useState(false);
   const [savingFood, setSavingFood] = useState(false);
   const [newFood, setNewFood] = useState({
@@ -219,14 +221,24 @@ export function SearchScreen({
     );
   }
 
-  const detailRatio =
-    selectedFood && detailUnitMode === '100g'
-      ? 100 / (selectedFood.servingGrams || 100)
-      : 1;
+  const baseGrams = selectedFood?.servingGrams || 100;
+  const parsedCustomGrams = Number(customGrams.trim());
+  const hasCustomGrams =
+    customGrams.trim() !== '' && Number.isFinite(parsedCustomGrams) && parsedCustomGrams > 0;
+  const detailRatio = selectedFood
+    ? hasCustomGrams
+      ? parsedCustomGrams / baseGrams
+      : detailUnitMode === '100g'
+        ? (100 / baseGrams) * servingMult
+        : servingMult
+    : 1;
+  const detailGrams = Math.round(baseGrams * detailRatio);
   const detailLabel = selectedFood
-    ? detailUnitMode === '100g'
-      ? '100g'
-      : selectedFood.serving
+    ? hasCustomGrams
+      ? `${detailGrams}g`
+      : servingMult === 1 && detailUnitMode === 'serving'
+        ? selectedFood.serving
+        : `${servingMult}x (${detailGrams}g)`
     : '100g';
 
   return (
@@ -296,14 +308,23 @@ export function SearchScreen({
                 onClick={() => {
                   setSelectedFood(food);
                   setDetailUnitMode('serving');
+                  setServingMult(1);
+                  setCustomGrams('');
                 }}
                 className="flex items-center gap-3 text-left flex-1 min-w-0"
               >
                 <FoodBadge art={food.art} name={food.name} sizeClass="w-11 h-11" iconSize="text-xl" />
                 <div className="min-w-0 flex-1 space-y-1">
-                  <span className="text-[13px] font-bold text-obsidian truncate block">
-                    {food.name}
-                  </span>
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    <span className="text-[13px] font-bold text-obsidian truncate">
+                      {food.name}
+                    </span>
+                    {(food.brand === 'AI QUICK' || food.brand === 'AI VISION') && (
+                      <span className="px-1.5 py-0.5 rounded-md bg-violet-50 text-violet-600 text-[9px] font-extrabold leading-none shrink-0">
+                        AI
+                      </span>
+                    )}
+                  </div>
                   <div className="flex items-center gap-1.5 text-[10px] tabular-nums flex-wrap">
                     <span className="text-slate-400 font-medium">{food.serving}</span>
                     <span className="px-1.5 py-0.5 rounded-md bg-emerald-50 text-emerald-600 font-semibold leading-none">
@@ -375,9 +396,12 @@ export function SearchScreen({
 
             <div className="grid grid-cols-2 gap-1 p-1 rounded-full bg-frost text-xs">
               <button
-                onClick={() => setDetailUnitMode('serving')}
+                onClick={() => {
+                  setDetailUnitMode('serving');
+                  setCustomGrams('');
+                }}
                 className={`py-2 rounded-full font-bold transition ${
-                  detailUnitMode === 'serving'
+                  detailUnitMode === 'serving' && !hasCustomGrams
                     ? 'bg-white text-obsidian shadow-xs'
                     : 'text-slate-500'
                 }`}
@@ -385,15 +409,58 @@ export function SearchScreen({
                 Serving ({selectedFood.serving})
               </button>
               <button
-                onClick={() => setDetailUnitMode('100g')}
+                onClick={() => {
+                  setDetailUnitMode('100g');
+                  setCustomGrams('');
+                }}
                 className={`py-2 rounded-full font-bold transition ${
-                  detailUnitMode === '100g'
+                  detailUnitMode === '100g' && !hasCustomGrams
                     ? 'bg-white text-obsidian shadow-xs'
                     : 'text-slate-500'
                 }`}
               >
                 Per 100g
               </button>
+            </div>
+
+            {/* Multiplier Pills & Custom Grams */}
+            <div className="space-y-2">
+              <div className="flex items-center gap-1.5">
+                {[0.5, 1, 1.5, 2, 3].map(m => (
+                  <button
+                    key={m}
+                    onClick={() => {
+                      setServingMult(m);
+                      setCustomGrams('');
+                    }}
+                    className={`flex-1 py-1.5 rounded-full text-xs font-bold tabular-nums transition ${
+                      !hasCustomGrams && servingMult === m
+                        ? 'bg-cobalt text-white shadow-xs'
+                        : 'bg-frost text-slate-600'
+                    }`}
+                  >
+                    {m}x
+                  </button>
+                ))}
+              </div>
+              <div className="flex items-center gap-2">
+                <input
+                  type="text"
+                  inputMode="decimal"
+                  value={customGrams}
+                  onChange={e => setCustomGrams(e.target.value)}
+                  placeholder={`Custom grams (default ${detailGrams}g)`}
+                  className="flex-1 px-3.5 py-2 rounded-full bg-frost text-xs font-semibold text-obsidian placeholder-slate-400 tabular-nums focus:outline-none focus:ring-2 focus:ring-cobalt/25"
+                />
+                {hasCustomGrams && (
+                  <button
+                    onClick={() => setCustomGrams('')}
+                    className="px-3 py-2 rounded-full bg-frost text-[11px] font-bold text-slate-500"
+                  >
+                    Reset
+                  </button>
+                )}
+              </div>
             </div>
 
             <div className="grid grid-cols-4 gap-2 text-center tabular-nums">

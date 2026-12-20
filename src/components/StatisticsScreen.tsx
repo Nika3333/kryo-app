@@ -1,7 +1,7 @@
-import { ChevronLeft, ChevronRight, Flame } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Flame, X } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { kryoApi } from '../api/client';
-import type { ExpenditureAnalytics, UserProfile, WeeklyDaySummary } from '../types';
+import type { DailyLogsResponse, ExpenditureAnalytics, UserProfile, WeeklyDaySummary } from '../types';
 
 interface StatisticsScreenProps {
   profile: UserProfile;
@@ -43,6 +43,21 @@ export function StatisticsScreen({
   const [monthLogs, setMonthLogs] = useState<WeeklyDaySummary[]>(weekDays);
   const [weighInInput, setWeighInInput] = useState('');
   const [loggingWeight, setLoggingWeight] = useState(false);
+  const [selectedDay, setSelectedDay] = useState<DailyLogsResponse | null>(null);
+  const [loadingDay, setLoadingDay] = useState(false);
+
+  const openCalendarDay = async (dateStr: string) => {
+    if (loadingDay) return;
+    setLoadingDay(true);
+    try {
+      const res = await kryoApi.getDailyLogs(dateStr);
+      setSelectedDay(res);
+    } catch {
+      onToast('Could not load that day');
+    } finally {
+      setLoadingDay(false);
+    }
+  };
   const [graphStyle, setGraphStyle] = useState<GraphStyle>(readSavedGraphStyle);
   const [viewMonth, setViewMonth] = useState(() => {
     const now = new Date();
@@ -199,15 +214,11 @@ export function StatisticsScreen({
 
   return (
     <div className="p-4 pb-6 space-y-4 bg-frost min-h-full">
-      {/* Header */}
+      {/* Header (no duplicate streak pill) */}
       <div className="flex items-center justify-between pt-0.5">
         <h2 className="text-[24px] font-extrabold tracking-tight text-obsidian leading-none">
           Statistics
         </h2>
-        <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-orange-50 border border-orange-200/80 text-orange-600 text-[11px] font-extrabold tabular-nums">
-          <Flame className="w-3.5 h-3.5" />
-          <span>{streakDays}d streak</span>
-        </span>
       </div>
 
       {/* Compact Streak & Weight Change Strip */}
@@ -278,28 +289,29 @@ export function StatisticsScreen({
               : 'transparent';
 
             return (
-              <div key={cell.date} className="flex items-center justify-center py-0.5">
+              <button
+                key={cell.date}
+                type="button"
+                onClick={() => openCalendarDay(cell.date)}
+                className="flex items-center justify-center py-0.5 active:scale-90 transition"
+              >
                 <div
-                  className={`w-8 h-8 rounded-full flex items-center justify-center transition ${
-                    isToday ? 'ring-2 ring-cobalt ring-offset-1 ring-offset-white dark:ring-offset-[#141B2D]' : ''
-                  }`}
+                  className="w-8 h-8 rounded-full flex items-center justify-center"
                   style={{ background: ringBg }}
                 >
                   <div
                     className={`w-[26px] h-[26px] rounded-full flex items-center justify-center text-[11px] font-bold tabular-nums ${
                       isToday
-                        ? hasData
-                          ? 'bg-white text-cobalt font-extrabold'
-                          : 'bg-cobalt-soft text-cobalt font-extrabold'
+                        ? 'bg-cobalt text-white font-extrabold'
                         : hasData
                           ? 'bg-white text-obsidian'
-                          : 'text-slate-400'
+                          : 'text-slate-400 hover:bg-frost'
                     }`}
                   >
                     {cell.day}
                   </div>
                 </div>
-              </div>
+              </button>
             );
           })}
         </div>
@@ -346,14 +358,17 @@ export function StatisticsScreen({
               </span>
             </div>
 
-            <div className="relative h-32 flex items-end justify-between gap-2 pt-3 border-b border-slate-100 pb-1">
+            <div className="relative h-36 flex items-end justify-between gap-2 pt-5 border-b border-slate-100 pb-1">
               {sevenSeries.map(d => {
-                const totalPct = d.kcal > 0 ? Math.min(100, Math.max(8, (d.kcal / maxSeriesVal) * 100)) : 0;
+                const totalPct = d.kcal > 0 ? Math.min(100, Math.max(10, (d.kcal / maxSeriesVal) * 100)) : 0;
                 const label = new Date(`${d.date}T12:00:00`).toLocaleDateString('en-US', {
                   weekday: 'short'
                 }).slice(0, 2);
                 return (
                   <div key={d.date} className="flex-1 flex flex-col items-center justify-end h-full gap-1">
+                    <span className={`text-[9px] font-bold tabular-nums ${d.kcal > 0 ? 'text-obsidian' : 'text-slate-300'}`}>
+                      {d.kcal > 0 ? compactKcal(d.kcal) : ''}
+                    </span>
                     {totalPct > 0 ? (
                       <div
                         className="w-full max-w-[26px] rounded-t-lg overflow-hidden flex flex-col justify-end transition-all duration-500"
@@ -394,21 +409,24 @@ export function StatisticsScreen({
               <span className="text-[11px] font-bold text-cobalt tabular-nums">7 Days</span>
             </div>
 
-            <div className="relative h-32 flex items-end justify-between gap-2.5 border-b border-slate-100 pb-2 px-1">
+            <div className="relative h-36 flex items-end justify-between gap-2.5 border-b border-slate-100 pb-2 pt-5 px-1">
               {sevenSeries.map(d => {
                 const totalPct = d.kcal > 0 ? Math.min(100, Math.max(14, (d.kcal / maxSeriesVal) * 100)) : 0;
                 const label = new Date(`${d.date}T12:00:00`).toLocaleDateString('en-US', {
                   weekday: 'short'
                 }).slice(0, 2);
                 return (
-                  <div key={d.date} className="flex-1 flex flex-col items-center justify-end h-full gap-1.5">
+                  <div key={d.date} className="flex-1 flex flex-col items-center justify-end h-full gap-1">
+                    <span className={`text-[9px] font-bold tabular-nums ${d.kcal > 0 ? 'text-obsidian' : 'text-slate-300'}`}>
+                      {d.kcal > 0 ? compactKcal(d.kcal) : ''}
+                    </span>
                     {totalPct > 0 ? (
                       <div
                         className="w-2.5 flex flex-col gap-0.5 justify-end transition-all duration-500"
                         style={{ height: `${totalPct}%` }}
                       >
                         <div className="w-full rounded-full bg-orange-400" style={{ height: '25%' }} />
-                        <div className="w-full rounded-full bg-cyan-400" style={{ height: '42%' }} />
+                        <div className="w-full rounded-full bg-yellow-400" style={{ height: '42%' }} />
                         <div className="w-full rounded-full bg-emerald-400" style={{ height: '33%' }} />
                       </div>
                     ) : (
@@ -420,12 +438,12 @@ export function StatisticsScreen({
               })}
             </div>
 
-            <div className="flex items-center gap-4 text-[11px] font-semibold text-slate-500">
+            <div className="flex items-center justify-center gap-4 text-[11px] font-semibold text-slate-500">
               <span className="flex items-center gap-1.5">
                 <span className="w-3 h-1 rounded-full bg-emerald-400" /> Protein
               </span>
               <span className="flex items-center gap-1.5">
-                <span className="w-3 h-1 rounded-full bg-cyan-400" /> Carbs
+                <span className="w-3 h-1 rounded-full bg-yellow-400" /> Carbs
               </span>
               <span className="flex items-center gap-1.5">
                 <span className="w-3 h-1 rounded-full bg-orange-400" /> Fat
@@ -584,6 +602,96 @@ export function StatisticsScreen({
           </button>
         </form>
       </div>
+
+      {/* Calendar Day Summary Modal */}
+      {selectedDay && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-obsidian/40 backdrop-blur-sm"
+          onClick={() => setSelectedDay(null)}
+        >
+          <div
+            onClick={e => e.stopPropagation()}
+            className="ios-fade-up w-full max-w-[360px] max-h-[76dvh] bg-white rounded-[28px] overflow-hidden flex flex-col shadow-2xl"
+          >
+            <div className="px-4 py-3 border-b border-slate-100 flex items-center justify-between">
+              <h3 className="text-[15px] font-extrabold text-obsidian">
+                {new Date(`${selectedDay.date}T12:00:00`).toLocaleDateString('en-US', {
+                  weekday: 'short',
+                  month: 'short',
+                  day: 'numeric'
+                })}
+              </h3>
+              <button
+                onClick={() => setSelectedDay(null)}
+                className="w-7 h-7 rounded-full bg-frost text-slate-500 flex items-center justify-center"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-4 space-y-3 overflow-y-auto phone-scroll">
+              <div className="hero-obsidian-card px-4 py-3 rounded-[20px] flex items-center justify-between">
+                <div>
+                  <div className="text-[10px] font-semibold text-white/75">Calories Logged</div>
+                  <div className="text-2xl font-extrabold text-white tabular-nums leading-tight mt-0.5">
+                    {selectedDay.totals.kcal.toLocaleString()}{' '}
+                    <span className="text-xs font-semibold text-white/75">kcal</span>
+                  </div>
+                </div>
+                <span className="px-2.5 py-1 rounded-full bg-white/20 text-white text-[11px] font-bold tabular-nums">
+                  {Math.min(100, Math.round((selectedDay.totals.kcal / Math.max(1, selectedDay.targets.kcal)) * 100))}%
+                </span>
+              </div>
+
+              <div className="grid grid-cols-3 gap-1.5 text-center tabular-nums">
+                <div className="py-1.5 rounded-xl bg-emerald-50">
+                  <div className="text-[9.5px] font-semibold text-emerald-600">Protein</div>
+                  <div className="text-xs font-extrabold text-emerald-700">
+                    {Math.round(selectedDay.totals.protein)}g
+                  </div>
+                </div>
+                <div className="py-1.5 rounded-xl bg-yellow-50">
+                  <div className="text-[9.5px] font-semibold text-yellow-600">Carbs</div>
+                  <div className="text-xs font-extrabold text-yellow-700">
+                    {Math.round(selectedDay.totals.carbs)}g
+                  </div>
+                </div>
+                <div className="py-1.5 rounded-xl bg-orange-50">
+                  <div className="text-[9.5px] font-semibold text-orange-600">Fat</div>
+                  <div className="text-xs font-extrabold text-orange-700">
+                    {Math.round(selectedDay.totals.fat)}g
+                  </div>
+                </div>
+              </div>
+
+              {selectedDay.meals.length === 0 ? (
+                <div className="py-4 text-center text-xs font-semibold text-slate-400">
+                  No meals logged on this day.
+                </div>
+              ) : (
+                <div className="space-y-2">
+                  {selectedDay.meals.map(m => (
+                    <div
+                      key={m.id}
+                      className="p-2.5 rounded-2xl bg-frost flex items-center justify-between gap-2 text-xs"
+                    >
+                      <div className="min-w-0">
+                        <div className="font-bold text-obsidian truncate">{m.name}</div>
+                        <div className="text-[10px] text-slate-400 tabular-nums">
+                          {m.time} · {m.grams}g
+                        </div>
+                      </div>
+                      <span className="font-extrabold text-obsidian tabular-nums shrink-0">
+                        {m.kcal} kcal
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

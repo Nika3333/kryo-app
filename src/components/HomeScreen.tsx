@@ -395,7 +395,14 @@ export function HomeScreen({
                 <FoodBadge art={meal.art} name={meal.name} sizeClass="w-11 h-11" iconSize="text-xl" />
 
                 <div className="flex-1 min-w-0">
-                  <div className="text-[13px] font-bold text-obsidian truncate">{meal.name}</div>
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    <span className="text-[13px] font-bold text-obsidian truncate">{meal.name}</span>
+                    {(meal.source === 'AI QUICK' || meal.source === 'AI VISION') && (
+                      <span className="px-1.5 py-0.5 rounded-md bg-violet-50 text-violet-600 text-[9px] font-extrabold leading-none shrink-0">
+                        AI
+                      </span>
+                    )}
+                  </div>
                   <div className="flex items-center gap-1.5 text-[11px] font-medium mt-1 tabular-nums flex-wrap">
                     <span className="text-slate-400">{meal.time}</span>
                     <span className="px-1.5 py-0.5 rounded-md bg-emerald-50 text-emerald-600 font-semibold text-[10px] leading-none">

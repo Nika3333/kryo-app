@@ -114,7 +114,9 @@ export function FoodBadge({
   const vector = resolveFoodVector(name, art);
 
   if (vector && !imgFailed) {
-    const src = `https://cdn.jsdelivr.net/npm/openmoji@15.1.0/color/svg/${vector.code}.svg`;
+    // Crisp high-res 512px Google Noto illustrated food art (lowercase hex code)
+    const notoCode = vector.code.toLowerCase();
+    const src = `https://fonts.gstatic.com/s/e/notoemoji/latest/${notoCode}/512.webp`;
     return (
       <div
         className={`${sizeClass} rounded-2xl ${vector.bg} flex items-center justify-center shrink-0 overflow-hidden p-1.5`}

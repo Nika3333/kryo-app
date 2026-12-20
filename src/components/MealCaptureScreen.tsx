@@ -38,7 +38,7 @@ interface MealCaptureScreenProps {
   onSaveAndLogCustomMeal: (name: string, items: ParsedNaturalItem[]) => Promise<void>;
 }
 
-const MULTIPLIERS = [0.5, 1, 1.5, 2];
+const MULTIPLIERS = [0.5, 1, 1.5, 2, 3];
 const NUTRI_GRADES = ['A', 'B', 'C', 'D', 'E'] as const;
 const GRADE_COLORS: Record<string, string> = {
   A: 'bg-emerald-600 text-white',
@@ -90,6 +90,7 @@ export function MealCaptureScreen({
   const [showManualUpc, setShowManualUpc] = useState(false);
   const [barcodeProduct, setBarcodeProduct] = useState<BarcodeProduct | null>(null);
   const [multiplier, setMultiplier] = useState(1);
+  const [customBarcodeGrams, setCustomBarcodeGrams] = useState('');
   const [barcodeLoading, setBarcodeLoading] = useState(false);
   const [barcodeError, setBarcodeError] = useState<string | null>(null);
   const [loggingBarcode, setLoggingBarcode] = useState(false);
@@ -924,69 +925,93 @@ export function MealCaptureScreen({
                     })}
                   </div>
 
-                  <div className="grid grid-cols-4 gap-2 text-center tabular-nums">
-                    <div className="p-2.5 rounded-2xl bg-orange-50">
-                      <div className="text-[10px] font-semibold text-orange-600">kcal</div>
-                      <div className="text-sm font-extrabold text-orange-700 mt-0.5">
-                        {Math.round(barcodeProduct.kcal * multiplier)}
-                      </div>
-                    </div>
-                    <div className="p-2.5 rounded-2xl bg-emerald-50">
-                      <div className="text-[10px] font-semibold text-emerald-600">Protein</div>
-                      <div className="text-sm font-extrabold text-emerald-700 mt-0.5">
-                        {(barcodeProduct.p * multiplier).toFixed(1)}g
-                      </div>
-                    </div>
-                    <div className="p-2.5 rounded-2xl bg-yellow-50">
-                      <div className="text-[10px] font-semibold text-yellow-600">Carbs</div>
-                      <div className="text-sm font-extrabold text-yellow-700 mt-0.5">
-                        {(barcodeProduct.c * multiplier).toFixed(1)}g
-                      </div>
-                    </div>
-                    <div className="p-2.5 rounded-2xl bg-orange-50">
-                      <div className="text-[10px] font-semibold text-orange-600">Fat</div>
-                      <div className="text-sm font-extrabold text-orange-700 mt-0.5">
-                        {(barcodeProduct.f * multiplier).toFixed(1)}g
-                      </div>
-                    </div>
-                  </div>
+                  {(() => {
+                    const baseG = barcodeProduct.servingGrams || 100;
+                    const parsedG = Number(customBarcodeGrams.trim());
+                    const hasCustom =
+                      customBarcodeGrams.trim() !== '' && Number.isFinite(parsedG) && parsedG > 0;
+                    const effectiveMult = hasCustom ? parsedG / baseG : multiplier;
 
-                  <div className="flex items-center justify-between gap-2 p-2.5 rounded-2xl bg-frost">
-                    <span className="text-xs font-bold text-obsidian pl-1.5">Servings</span>
-                    <div className="flex gap-1.5">
-                      {MULTIPLIERS.map(m => (
+                    return (
+                      <>
+                        <div className="grid grid-cols-4 gap-2 text-center tabular-nums">
+                          <div className="p-2.5 rounded-2xl bg-orange-50">
+                            <div className="text-[10px] font-semibold text-orange-600">kcal</div>
+                            <div className="text-sm font-extrabold text-orange-700 mt-0.5">
+                              {Math.round(barcodeProduct.kcal * effectiveMult)}
+                            </div>
+                          </div>
+                          <div className="p-2.5 rounded-2xl bg-emerald-50">
+                            <div className="text-[10px] font-semibold text-emerald-600">Protein</div>
+                            <div className="text-sm font-extrabold text-emerald-700 mt-0.5">
+                              {(barcodeProduct.p * effectiveMult).toFixed(1)}g
+                            </div>
+                          </div>
+                          <div className="p-2.5 rounded-2xl bg-yellow-50">
+                            <div className="text-[10px] font-semibold text-yellow-600">Carbs</div>
+                            <div className="text-sm font-extrabold text-yellow-700 mt-0.5">
+                              {(barcodeProduct.c * effectiveMult).toFixed(1)}g
+                            </div>
+                          </div>
+                          <div className="p-2.5 rounded-2xl bg-orange-50">
+                            <div className="text-[10px] font-semibold text-orange-600">Fat</div>
+                            <div className="text-sm font-extrabold text-orange-700 mt-0.5">
+                              {(barcodeProduct.f * effectiveMult).toFixed(1)}g
+                            </div>
+                          </div>
+                        </div>
+
+                        <div className="space-y-2 p-2.5 rounded-2xl bg-frost">
+                          <div className="flex items-center justify-between gap-1.5">
+                            {MULTIPLIERS.map(m => (
+                              <button
+                                key={m}
+                                onClick={() => {
+                                  setMultiplier(m);
+                                  setCustomBarcodeGrams('');
+                                }}
+                                className={`flex-1 py-1.5 rounded-full text-xs font-bold tabular-nums transition ${
+                                  !hasCustom && multiplier === m
+                                    ? 'bg-cobalt text-white shadow-xs'
+                                    : 'bg-white text-slate-600'
+                                }`}
+                              >
+                                {m}x
+                              </button>
+                            ))}
+                          </div>
+                          <input
+                            type="text"
+                            inputMode="decimal"
+                            value={customBarcodeGrams}
+                            onChange={e => setCustomBarcodeGrams(e.target.value)}
+                            placeholder={`Custom grams (serving is ${baseG}g)`}
+                            className="w-full px-3.5 py-2 rounded-full bg-white text-xs font-semibold text-obsidian placeholder-slate-400 tabular-nums focus:outline-none focus:ring-2 focus:ring-cobalt/25"
+                          />
+                        </div>
+
                         <button
-                          key={m}
-                          onClick={() => setMultiplier(m)}
-                          className={`px-3 py-1.5 rounded-full text-xs font-bold tabular-nums transition ${
-                            multiplier === m ? 'bg-cobalt text-white shadow-xs' : 'bg-white text-slate-600'
-                          }`}
+                          disabled={loggingBarcode}
+                          onClick={async () => {
+                            setLoggingBarcode(true);
+                            try {
+                              await onLogBarcode(barcodeProduct, effectiveMult);
+                            } finally {
+                              setLoggingBarcode(false);
+                            }
+                          }}
+                          className="w-full py-3.5 rounded-full bg-cobalt disabled:opacity-50 text-white font-bold text-sm flex items-center justify-center gap-1.5 shadow-md active:scale-95 transition"
                         >
-                          {m}x
+                          <Check className="w-4 h-4 stroke-[2.6]" />
+                          <span>
+                            {loggingBarcode
+                              ? 'Logging...'
+                              : `Log ${hasCustom ? `${Math.round(parsedG)}g` : `${multiplier}x`} (${Math.round(barcodeProduct.kcal * effectiveMult)} kcal)`}
+                          </span>
                         </button>
-                      ))}
-                    </div>
-                  </div>
-
-                  <button
-                    disabled={loggingBarcode}
-                    onClick={async () => {
-                      setLoggingBarcode(true);
-                      try {
-                        await onLogBarcode(barcodeProduct, multiplier);
-                      } finally {
-                        setLoggingBarcode(false);
-                      }
-                    }}
-                    className="w-full py-3.5 rounded-full bg-cobalt disabled:opacity-50 text-white font-bold text-sm flex items-center justify-center gap-1.5 shadow-md active:scale-95 transition"
-                  >
-                    <Check className="w-4 h-4 stroke-[2.6]" />
-                    <span>
-                      {loggingBarcode
-                        ? 'Logging...'
-                        : `Log ${multiplier}x (${Math.round(barcodeProduct.kcal * multiplier)} kcal)`}
-                    </span>
-                  </button>
+                      </>
+                    );
+                  })()}
                 </div>
               )}
             </>
