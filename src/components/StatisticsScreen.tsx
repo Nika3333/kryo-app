@@ -1,7 +1,9 @@
 import { ChevronLeft, ChevronRight, Flame, X } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { kryoApi } from '../api/client';
 import type { DailyLogsResponse, ExpenditureAnalytics, UserProfile, WeeklyDaySummary } from '../types';
+import { FoodBadge } from './FoodBadge';
 
 interface StatisticsScreenProps {
   profile: UserProfile;
@@ -680,95 +682,115 @@ export function StatisticsScreen({
         </form>
       </div>
 
-      {/* Calendar Day Summary Modal */}
-      {selectedDay && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-obsidian/40 backdrop-blur-sm"
-          onClick={() => setSelectedDay(null)}
-        >
+      {/* Calendar Day Summary Modal (Portaled so it ALWAYS centers on screen) */}
+      {selectedDay &&
+        createPortal(
           <div
-            onClick={e => e.stopPropagation()}
-            className="ios-fade-up w-full max-w-[360px] max-h-[76dvh] bg-white rounded-[28px] overflow-hidden flex flex-col shadow-2xl"
+            className="fixed inset-0 z-[70] flex items-center justify-center p-4 bg-obsidian/45 backdrop-blur-sm"
+            onClick={() => setSelectedDay(null)}
           >
-            <div className="px-4 py-3 border-b border-slate-100 flex items-center justify-between">
-              <h3 className="text-[15px] font-extrabold text-obsidian">
-                {new Date(`${selectedDay.date}T12:00:00`).toLocaleDateString('en-US', {
-                  weekday: 'short',
-                  month: 'short',
-                  day: 'numeric'
-                })}
-              </h3>
-              <button
-                onClick={() => setSelectedDay(null)}
-                className="w-7 h-7 rounded-full bg-frost text-slate-500 flex items-center justify-center"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <div className="p-4 space-y-3 overflow-y-auto phone-scroll">
-              <div className="hero-obsidian-card px-4 py-3 rounded-[20px] flex items-center justify-between">
-                <div>
-                  <div className="text-[10px] font-semibold text-white/75">Calories Logged</div>
-                  <div className="text-2xl font-extrabold text-white tabular-nums leading-tight mt-0.5">
-                    {selectedDay.totals.kcal.toLocaleString()}{' '}
-                    <span className="text-xs font-semibold text-white/75">kcal</span>
-                  </div>
-                </div>
-                <span className="px-2.5 py-1 rounded-full bg-white/20 text-white text-[11px] font-bold tabular-nums">
-                  {Math.min(100, Math.round((selectedDay.totals.kcal / Math.max(1, selectedDay.targets.kcal)) * 100))}%
-                </span>
+            <div
+              onClick={e => e.stopPropagation()}
+              className="ios-fade-up w-full max-w-[368px] max-h-[80dvh] bg-white rounded-[28px] overflow-hidden flex flex-col shadow-2xl"
+            >
+              <div className="px-4 py-3 border-b border-slate-100 flex items-center justify-between shrink-0">
+                <h3 className="text-[15px] font-extrabold text-obsidian">
+                  {new Date(`${selectedDay.date}T12:00:00`).toLocaleDateString('en-US', {
+                    weekday: 'short',
+                    month: 'short',
+                    day: 'numeric'
+                  })}
+                </h3>
+                <button
+                  onClick={() => setSelectedDay(null)}
+                  className="w-7 h-7 rounded-full bg-frost text-slate-500 flex items-center justify-center"
+                >
+                  <X className="w-4 h-4" />
+                </button>
               </div>
 
-              <div className="grid grid-cols-3 gap-1.5 text-center tabular-nums">
-                <div className="py-1.5 rounded-xl bg-emerald-50">
-                  <div className="text-[9.5px] font-semibold text-emerald-600">Protein</div>
-                  <div className="text-xs font-extrabold text-emerald-700">
-                    {Math.round(selectedDay.totals.protein)}g
-                  </div>
-                </div>
-                <div className="py-1.5 rounded-xl bg-yellow-50">
-                  <div className="text-[9.5px] font-semibold text-yellow-600">Carbs</div>
-                  <div className="text-xs font-extrabold text-yellow-700">
-                    {Math.round(selectedDay.totals.carbs)}g
-                  </div>
-                </div>
-                <div className="py-1.5 rounded-xl bg-orange-50">
-                  <div className="text-[9.5px] font-semibold text-orange-600">Fat</div>
-                  <div className="text-xs font-extrabold text-orange-700">
-                    {Math.round(selectedDay.totals.fat)}g
-                  </div>
-                </div>
-              </div>
-
-              {selectedDay.meals.length === 0 ? (
-                <div className="py-4 text-center text-xs font-semibold text-slate-400">
-                  No meals logged on this day.
-                </div>
-              ) : (
-                <div className="space-y-2">
-                  {selectedDay.meals.map(m => (
+              <div className="p-4 space-y-3 overflow-y-auto phone-scroll">
+                {(() => {
+                  const isOver = selectedDay.totals.kcal > selectedDay.targets.kcal;
+                  const pct = Math.round(
+                    (selectedDay.totals.kcal / Math.max(1, selectedDay.targets.kcal)) * 100
+                  );
+                  const overBy = Math.round(selectedDay.totals.kcal - selectedDay.targets.kcal);
+                  return (
                     <div
-                      key={m.id}
-                      className="p-2.5 rounded-2xl bg-frost flex items-center justify-between gap-2 text-xs"
+                      className={`px-4 py-3 rounded-[20px] flex items-center justify-between ${
+                        isOver ? 'hero-over-card' : 'hero-obsidian-card'
+                      }`}
                     >
-                      <div className="min-w-0">
-                        <div className="font-bold text-obsidian truncate">{m.name}</div>
-                        <div className="text-[10px] text-slate-400 tabular-nums">
-                          {m.time} · {m.grams}g
+                      <div>
+                        <div className="text-[10px] font-semibold text-white/80">
+                          {isOver ? `Over limit (+${overBy} kcal)` : 'Calories Logged'}
+                        </div>
+                        <div className="text-2xl font-extrabold text-white tabular-nums leading-tight mt-0.5">
+                          {selectedDay.totals.kcal.toLocaleString()}{' '}
+                          <span className="text-xs font-semibold text-white/80">kcal</span>
                         </div>
                       </div>
-                      <span className="font-extrabold text-obsidian tabular-nums shrink-0">
-                        {m.kcal} kcal
+                      <span className="px-2.5 py-1 rounded-full bg-white/20 text-white text-[11px] font-bold tabular-nums">
+                        {pct}%
                       </span>
                     </div>
-                  ))}
+                  );
+                })()}
+
+                <div className="grid grid-cols-3 gap-1.5 text-center tabular-nums">
+                  <div className="py-1.5 rounded-xl bg-emerald-50">
+                    <div className="text-[9.5px] font-semibold text-emerald-600">Protein</div>
+                    <div className="text-xs font-extrabold text-emerald-700">
+                      {Math.round(selectedDay.totals.protein)}g
+                    </div>
+                  </div>
+                  <div className="py-1.5 rounded-xl bg-yellow-50">
+                    <div className="text-[9.5px] font-semibold text-yellow-600">Carbs</div>
+                    <div className="text-xs font-extrabold text-yellow-700">
+                      {Math.round(selectedDay.totals.carbs)}g
+                    </div>
+                  </div>
+                  <div className="py-1.5 rounded-xl bg-orange-50">
+                    <div className="text-[9.5px] font-semibold text-orange-600">Fat</div>
+                    <div className="text-xs font-extrabold text-orange-700">
+                      {Math.round(selectedDay.totals.fat)}g
+                    </div>
+                  </div>
                 </div>
-              )}
+
+                {selectedDay.meals.length === 0 ? (
+                  <div className="py-4 text-center text-xs font-semibold text-slate-400">
+                    No meals logged on this day.
+                  </div>
+                ) : (
+                  <div className="space-y-2">
+                    {selectedDay.meals.map(m => (
+                      <div
+                        key={m.id}
+                        className="p-2.5 rounded-2xl bg-frost flex items-center justify-between gap-2.5 text-xs"
+                      >
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <FoodBadge art={m.art} name={m.name} sizeClass="w-9 h-9" iconSize="text-lg" />
+                          <div className="min-w-0">
+                            <div className="font-bold text-obsidian truncate">{m.name}</div>
+                            <div className="text-[10px] text-slate-400 tabular-nums">
+                              {m.time} · {m.grams}g
+                            </div>
+                          </div>
+                        </div>
+                        <span className="font-extrabold text-obsidian tabular-nums shrink-0">
+                          {m.kcal} kcal
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
             </div>
-          </div>
-        </div>
-      )}
+          </div>,
+          document.body
+        )}
     </div>
   );
 }

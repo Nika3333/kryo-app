@@ -54,7 +54,35 @@ export function SearchScreen({
   const [detailUnitMode, setDetailUnitMode] = useState<'serving' | '100g'>('serving');
   const [servingMult, setServingMult] = useState<number>(1);
   const [customGrams, setCustomGrams] = useState<string>('');
+  const [foodPhotoUrl, setFoodPhotoUrl] = useState<string | null>(null);
   const [showNewPage, setShowNewPage] = useState(false);
+
+  // Best-effort real food photo lookup via TheMealDB when opening Food Details
+  useEffect(() => {
+    setFoodPhotoUrl(null);
+    if (!selectedFood) return;
+    const parenMatch = selectedFood.name.match(/\(([^)]+)\)/);
+    const rawName = (parenMatch ? parenMatch[1] : selectedFood.name)
+      .split(',')[0]
+      .replace(/[^a-zA-Z\s]/g, ' ')
+      .trim();
+    const keywords = rawName.split(/\s+/).filter(w => w.length >= 3);
+    const queryTerm = keywords[keywords.length - 1] || keywords[0];
+    if (!queryTerm) return;
+
+    let cancelled = false;
+    fetch(`https://www.themealdb.com/api/json/v1/1/search.php?s=${encodeURIComponent(queryTerm)}`)
+      .then(r => (r.ok ? r.json() : null))
+      .then((data: { meals?: Array<{ strMealThumb?: string }> | null } | null) => {
+        if (cancelled) return;
+        const thumb = data?.meals?.[0]?.strMealThumb;
+        if (thumb) setFoodPhotoUrl(thumb);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedFood]);
   const [savingFood, setSavingFood] = useState(false);
   const [savedFoods, setSavedFoods] = useState<FoodItem[]>(() => readSavedFoods());
   const [aiDesc, setAiDesc] = useState('');
@@ -515,8 +543,20 @@ export function SearchScreen({
           >
             <div
               onClick={e => e.stopPropagation()}
-              className="sheet-slide-up w-full max-w-[412px] bg-white rounded-t-[30px] md:rounded-[30px] p-5 pb-[max(1.5rem,env(safe-area-inset-bottom))] space-y-4 shadow-2xl"
+              className="sheet-slide-up w-full max-w-[412px] bg-white rounded-t-[30px] md:rounded-[30px] overflow-hidden shadow-2xl"
             >
+              {foodPhotoUrl && (
+                <div className="relative h-36 w-full bg-slate-100">
+                  <img
+                    src={foodPhotoUrl}
+                    alt={selectedFood.name}
+                    className="w-full h-full object-cover"
+                  />
+                  <div className="absolute inset-0 bg-gradient-to-t from-black/30 to-transparent" />
+                </div>
+              )}
+
+              <div className="p-5 pb-[max(1.5rem,env(safe-area-inset-bottom))] space-y-4">
               <div className="w-10 h-1 rounded-full bg-slate-200 mx-auto md:hidden" />
 
               <div className="flex items-start justify-between gap-3">
@@ -665,6 +705,7 @@ export function SearchScreen({
               >
                 Log {detailLabel}
               </button>
+              </div>
             </div>
           </div>,
           document.body
