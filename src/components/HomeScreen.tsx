@@ -1,9 +1,30 @@
-import { Pencil, Plus, Sparkles, Trash2, X } from 'lucide-react';
+import { Heart, Pencil, Plus, Sparkles, Trash2, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { kryoApi } from '../api/client';
 import type { DailyLogsResponse, FoodItem, MealLog, ScreenId, WeeklyDaySummary } from '../types';
 import { APP_VERSION } from '../version';
 import { FoodBadge } from './FoodBadge';
+
+const SAVED_FOODS_KEY = 'nutricio_saved_foods_v1';
+
+function readSavedFoods(): FoodItem[] {
+  try {
+    const raw = localStorage.getItem(SAVED_FOODS_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeSavedFoods(items: FoodItem[]) {
+  try {
+    localStorage.setItem(SAVED_FOODS_KEY, JSON.stringify(items));
+  } catch {
+    // ignore storage errors
+  }
+}
 
 interface RealRecipe {
   id: string;
@@ -63,7 +84,46 @@ export function HomeScreen({
     f: ''
   });
   const [savingEdit, setSavingEdit] = useState(false);
+  const [savedFoods, setSavedFoods] = useState<FoodItem[]>(() => readSavedFoods());
   const [recipes, setRecipes] = useState<RealRecipe[]>([]);
+
+  const isMealSaved = (mealName: string) =>
+    savedFoods.some(f => f.name.trim().toLowerCase() === mealName.trim().toLowerCase());
+
+  const toggleSaveMeal = (meal: MealLog) => {
+    setSavedFoods(prev => {
+      const key = meal.name.trim().toLowerCase();
+      const exists = prev.some(f => f.name.trim().toLowerCase() === key);
+      const next = exists
+        ? prev.filter(f => f.name.trim().toLowerCase() !== key)
+        : [
+            {
+              id: `saved_${meal.id}`,
+              name: meal.name,
+              art: meal.art || 'ph-fork-knife',
+              brand: meal.source === 'AI QUICK' ? 'Saved Meal' : meal.source,
+              category: 'Custom',
+              serving: `${Math.round(meal.grams)}g`,
+              servingGrams: Math.round(meal.grams) || 100,
+              kcal: Math.round(meal.kcal),
+              p: Number(meal.p),
+              c: Number(meal.c),
+              f: Number(meal.f),
+              fiber: 0,
+              potassium: 0,
+              iron: 0,
+              verified: false,
+              upc: null,
+              nutriGrade: 'B',
+              sugar: 0,
+              sodium: 0
+            },
+            ...prev
+          ].slice(0, 60);
+      writeSavedFoods(next);
+      return next;
+    });
+  };
   const [activeRecipe, setActiveRecipe] = useState<RealRecipe | null>(null);
   const [activeFood, setActiveFood] = useState<FoodItem | null>(null);
 
@@ -404,53 +464,86 @@ export function HomeScreen({
               </button>
             </div>
           ) : (
-            meals.map(meal => (
-              <div
-                key={meal.id}
-                className="ios-fade-up segment-card p-3 flex items-center justify-between gap-2.5"
-              >
-                <FoodBadge art={meal.art} name={meal.name} sizeClass="w-11 h-11" iconSize="text-xl" />
+            meals.map(meal => {
+              const saved = isMealSaved(meal.name);
+              return (
+                <div
+                  key={meal.id}
+                  className="ios-fade-up segment-card p-3.5 space-y-2.5"
+                >
+                  {/* Top Row: Illustration + Full Name/Time + Calories */}
+                  <div className="flex items-start gap-3">
+                    <FoodBadge art={meal.art} name={meal.name} sizeClass="w-11 h-11" iconSize="text-xl" />
 
-                <div className="flex-1 min-w-0">
-                  <div className="text-[13px] font-bold text-obsidian truncate">{meal.name}</div>
-                  <div className="flex items-center gap-1.5 text-[11px] font-medium mt-1 tabular-nums flex-wrap">
-                    <span className="text-slate-400">{meal.time}</span>
-                    <span className="px-1.5 py-0.5 rounded-md bg-emerald-50 text-emerald-600 font-semibold text-[10px] leading-none">
-                      {meal.p}g P
-                    </span>
-                    <span className="px-1.5 py-0.5 rounded-md bg-yellow-50 text-yellow-600 font-semibold text-[10px] leading-none">
-                      {meal.c}g C
-                    </span>
-                    <span className="px-1.5 py-0.5 rounded-md bg-orange-50 text-orange-600 font-semibold text-[10px] leading-none">
-                      {meal.f}g F
-                    </span>
-                  </div>
-                </div>
-
-                <div className="flex items-center gap-1 shrink-0">
-                  <div className="text-right mr-0.5">
-                    <div className="text-sm font-extrabold text-obsidian tabular-nums">
-                      {meal.kcal}
+                    <div className="flex-1 min-w-0">
+                      <div className="text-[14px] font-bold text-obsidian leading-snug line-clamp-2">
+                        {meal.name}
+                      </div>
+                      <div className="text-[11px] font-medium text-slate-400 tabular-nums mt-0.5">
+                        {meal.time}
+                        {meal.grams ? ` · ${Math.round(meal.grams)}g` : ''}
+                      </div>
                     </div>
-                    <div className="text-[10px] font-medium text-slate-400">kcal</div>
+
+                    <div className="text-right shrink-0 pl-1">
+                      <div className="text-[16px] font-extrabold text-obsidian tabular-nums leading-tight">
+                        {meal.kcal}
+                      </div>
+                      <div className="text-[10px] font-medium text-slate-400">kcal</div>
+                    </div>
                   </div>
-                  <button
-                    onClick={() => startEditMeal(meal)}
-                    title="Edit meal"
-                    className="w-7 h-7 rounded-lg bg-frost text-slate-500 flex items-center justify-center active:scale-90 transition"
-                  >
-                    <Pencil className="w-3.5 h-3.5" />
-                  </button>
-                  <button
-                    onClick={() => onDeleteMeal(meal.id)}
-                    title="Remove entry"
-                    className="w-7 h-7 rounded-lg bg-rose-50 text-rose-500 flex items-center justify-center active:scale-90 transition"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </button>
+
+                  {/* Bottom Row: Single-Line Macro Pills + Save/Edit/Delete Buttons */}
+                  <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-100">
+                    <div className="flex items-center gap-1.5 tabular-nums flex-wrap">
+                      <span className="px-2 py-1 rounded-lg bg-emerald-50 text-emerald-600 font-semibold text-[10.5px] leading-none">
+                        {meal.p}g P
+                      </span>
+                      <span className="px-2 py-1 rounded-lg bg-yellow-50 text-yellow-600 font-semibold text-[10.5px] leading-none">
+                        {meal.c}g C
+                      </span>
+                      <span className="px-2 py-1 rounded-lg bg-orange-50 text-orange-600 font-semibold text-[10.5px] leading-none">
+                        {meal.f}g F
+                      </span>
+                    </div>
+
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => toggleSaveMeal(meal)}
+                        title={saved ? 'Saved in Favorites' : 'Save meal'}
+                        aria-label={saved ? 'Remove from saved' : 'Save meal'}
+                        className={`w-8 h-8 rounded-xl flex items-center justify-center active:scale-90 transition ${
+                          saved
+                            ? 'bg-rose-50 text-rose-500'
+                            : 'bg-frost text-slate-400'
+                        }`}
+                      >
+                        <Heart className={`w-3.5 h-3.5 ${saved ? 'fill-current' : ''}`} />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => startEditMeal(meal)}
+                        title="Edit meal"
+                        aria-label="Edit meal"
+                        className="w-8 h-8 rounded-xl bg-frost text-slate-500 flex items-center justify-center active:scale-90 transition"
+                      >
+                        <Pencil className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onDeleteMeal(meal.id)}
+                        title="Remove entry"
+                        aria-label="Remove meal"
+                        className="w-8 h-8 rounded-xl bg-rose-50 text-rose-500 flex items-center justify-center active:scale-90 transition"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </div>
                 </div>
-              </div>
-            ))
+              );
+            })
           )}
         </div>
       </div>
