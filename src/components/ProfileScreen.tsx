@@ -582,18 +582,34 @@ export function ProfileScreen({
 
   function toggleDarkMode() {
     const next = !darkMode;
+    const color = next ? '#0B0F19' : '#F6F7FB';
     setDarkMode(next);
     document.documentElement.classList.toggle('dark', next);
-    document.documentElement.style.backgroundColor = next ? '#0B0F19' : '#F6F7FB';
-    document.body.style.backgroundColor = next ? '#0B0F19' : '#F6F7FB';
+    document.documentElement.style.backgroundColor = color;
+    document.documentElement.style.colorScheme = next ? 'dark' : 'light';
+    document.body.style.backgroundColor = color;
+    document.body.style.colorScheme = next ? 'dark' : 'light';
     try {
       localStorage.setItem('nutricio_theme', next ? 'dark' : 'light');
     } catch {
       // ignore storage errors
     }
-    const meta = document.getElementById('theme-color-meta') as HTMLMetaElement | null;
-    if (meta) {
-      meta.setAttribute('content', next ? '#0B0F19' : '#F6F7FB');
+    // Replace theme-color meta node so Android Chrome immediately repaints the system nav/status bars
+    const oldMeta = document.getElementById('theme-color-meta');
+    if (oldMeta) oldMeta.remove();
+    const newMeta = document.createElement('meta');
+    newMeta.id = 'theme-color-meta';
+    newMeta.name = 'theme-color';
+    newMeta.content = color;
+    document.head.appendChild(newMeta);
+
+    const csMeta = document.getElementById('color-scheme-meta') as HTMLMetaElement | null;
+    if (csMeta) {
+      csMeta.content = next ? 'dark' : 'light';
+    }
+    const iosMeta = document.querySelector('meta[name="apple-mobile-web-app-status-bar-style"]') as HTMLMetaElement | null;
+    if (iosMeta) {
+      iosMeta.content = next ? 'black-translucent' : 'default';
     }
     onToast(next ? 'Dark mode enabled' : 'Light mode enabled');
   }
